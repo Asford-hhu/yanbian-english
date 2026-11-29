@@ -1,4 +1,3 @@
- 禁止引用任何研究、统计、实验结论或百分比数据（如「研究表明」「缩短40%」），也不许出现用户数据以外的数字。
 // 每日情报生成器（GitHub Actions 里跑）
 // 支持两种通道，优先阿里云百炼（OpenAI 兼容），其次 Qoder Cloud Agents
 //   通道 A：DASHSCOPE_API_KEY  （阿里云百炼 → API-KEY，sk- 开头）
