@@ -4,6 +4,7 @@
   const Y = window.__YANBIAN__;
   if (!Y) return;
   const { $, $$, esc, getS, save, toast, speakWord, RENDERERS, navigate } = Y;
+  const reviewAct = k => { try { if (Y.reviewAct) Y.reviewAct(k); } catch (e) {} };
 
   const ROUND_SIZE = 10;
   const RECENT_CAP = 200;
@@ -277,6 +278,7 @@
       + (item.sentence ? '<div style="font-family:var(--font-serif);color:var(--ink-faint);font-size:.84rem;line-height:1.7;margin-top:var(--sp-1)">' + esc(item.sentence) + '</div>' : '');
     if (i === item.answer) {
       run.correct++;
+      if (run.cat === 'wrong') reviewAct('pass');
       opts[i].classList.add('is-correct');
       fb.hidden = false;
       fb.innerHTML = '✓ 答对' + detail;
@@ -382,7 +384,10 @@
     const total = run.items.length;
     const seconds = Math.round((Date.now() - run.startedAt) / 1000);
     const runs = runsAll();
-    runs.unshift({ ts: Date.now(), total: total, correct: run.correct, seconds: seconds, cat: run.cat || 'mix' });
+    runs.unshift({
+      ts: Date.now(), total: total, correct: run.correct, seconds: seconds, cat: run.cat || 'mix',
+      wrong: (run.wrong || []).slice(0, 10).map(w => ({ word: w.word, meaning: w.meaning }))
+    });
     S.vocabQuizRuns = runs.slice(0, RUN_CAP);
     const recent = (S.vocabQuizRecent || []).slice();
     const words = run.items.map(x => String(x.word).toLowerCase()).filter((w, i, a) => a.indexOf(w) === i);
@@ -468,7 +473,9 @@
       { key: 'mix', label: CAT_TAG.mix },
       { key: 'wrong', label: CAT_TAG.wrong }
     ];
-    const shown = runs.filter(r => histFilter === 'all' || catOf(r) === histFilter);
+    // 「错词」页签 = 这一轮里有做错的词（不只是从错词重练入口开始的轮次）
+    const hasWrongWords = r => (Array.isArray(r.wrong) && r.wrong.length > 0) || catOf(r) === 'wrong';
+    const shown = runs.filter(r => histFilter === 'all' || (histFilter === 'wrong' ? hasWrongWords(r) : catOf(r) === histFilter));
     let body;
     if (!runs.length) {
       body = `<div class="empty"><span class="empty__mark">✎</span>
@@ -486,20 +493,25 @@
         const correct = Number(r.correct) || 0;
         const pct = total ? Math.round(correct / total * 100) : 0;
         const cls = pct >= 90 ? 'is-good' : (pct < 60 ? 'is-low' : '');
-        return `<div class="vq-log__row">
+        const wrongs = Array.isArray(r.wrong) ? r.wrong.filter(w => w && w.word) : [];
+        const wrongLine = wrongs.length
+          ? `<div class="vq-log__wrong"><span class="vq-log__wrong-lab">错词 ${wrongs.length}</span>${wrongs.slice(0, 6).map(w => `<b>${esc(w.word)}</b>`).join('<i>·</i>')}${wrongs.length > 6 ? '<span class="vq-log__dots">…</span>' : ''}</div>`
+          : '';
+        return `<div class="vq-log__item">
+          <div class="vq-log__row">
           <span class="vq-log__time">${esc(fmtWhen(r.ts))}</span>
           <span class="tag">${esc(CAT_TAG[catOf(r)] || '综合')}</span>
           <span class="vq-log__score">${correct} / ${total}</span>
           <span class="vq-log__pct ${cls}">${pct}%</span>
           <span class="vq-log__dur">${esc(mmss(r.seconds))}</span>
-        </div>`;
+        </div>${wrongLine}</div>`;
       }).join('');
       const more = shown.length > histShown
         ? `<div class="vq-log__more"><button class="btn btn--sm" id="vq-hist-more">显示更多</button></div>` : '';
       body = `<div class="vq-log">${rows}</div>${more}`;
     }
     const chips = FILTERS.map(f => {
-      const n = f.key === 'all' ? runs.length : runs.filter(r => catOf(r) === f.key).length;
+      const n = f.key === 'all' ? runs.length : (f.key === 'wrong' ? runs.filter(hasWrongWords).length : runs.filter(r => catOf(r) === f.key).length);
       return `<button class="filter-chip ${histFilter === f.key ? 'is-active' : ''}" data-vq-filter="${f.key}">${esc(f.label)} ${n}</button>`;
     }).join('');
     root.innerHTML = `
@@ -545,6 +557,7 @@
   }
 
   function openCat(cat, list) {
+    if (cat === 'wrong') reviewAct('retry');
     const items = buildRound(cat, list);
     if (!items.length) { toast('词库还没加载好，刷新一下再试'); return; }
     clearTimeout(nextTimer);
@@ -568,17 +581,22 @@
 
   function renderMistakeTab(root, tabsHtml, bindTabs) {
     const S = getS();
+    const intel = window.YANBIAN_INTEL ? window.YANBIAN_INTEL.render(S) : '';
+    const hydrateIntel = () => {
+      if (intel && window.YANBIAN_INTEL && window.YANBIAN_INTEL.hydrate) window.YANBIAN_INTEL.hydrate(root, S);
+    };
     const list = (S.vocabWrong || []);
     if (!list.length) {
-      root.innerHTML = tabsHtml + `<div class="empty"><span class="empty__mark">✎</span>
+      root.innerHTML = tabsHtml + intel + `<div class="empty"><span class="empty__mark">✎</span>
         <p>词汇错题还是空的。去「词汇 → ◎ 随机小测」做一轮，答错的词会自动收进来。</p>
         <div style="margin-top:var(--sp-4)"><button class="btn btn--primary" id="vq-go-quiz">去随机小测</button></div>
       </div>`;
       bindTabs();
+      hydrateIntel();
       $('#vq-go-quiz', root).addEventListener('click', () => { navigate('vocab'); openHub(); });
       return;
     }
-    root.innerHTML = tabsHtml + `
+    root.innerHTML = tabsHtml + intel + `
       <div class="vq-mist-head">
         <span>词汇错题共 <b>${list.length}</b> 个词。重练答对后可来这里移除。</span>
         <span class="vq-mist-ops">
@@ -588,10 +606,12 @@
       </div>
       <div class="grid grid--2">${list.map(w => wrongCardHtml(w, true)).join('')}</div>`;
     bindTabs();
+    hydrateIntel();
     $$('.remove-vq-wrong', root).forEach(b => b.addEventListener('click', () => {
       const w = b.dataset.vword;
       const S2 = getS();
       S2.vocabWrong = (S2.vocabWrong || []).filter(x => x.word !== w);
+      reviewAct('remove');
       save();
       RENDERERS.mistakes();
       toast('已移除');
@@ -600,6 +620,7 @@
       if (!confirm('确定清空全部词汇错题？')) return;
       const S2 = getS();
       S2.vocabWrong = [];
+      reviewAct('remove');
       save();
       RENDERERS.mistakes();
       toast('词汇错题已清空');

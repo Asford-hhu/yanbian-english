@@ -241,3 +241,38 @@
   #view-vocab .vq-log__pct { grid-column: 2; }
   #view-vocab .vq-log__dur { grid-column: 1 / -1; justify-self: start; color: var(--ink-faint); }
 }
+
+/* ---- 我的记录：每轮的错词行 ---- */
+#view-vocab .vq-log__item {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 8px;
+  margin-bottom: 2px;
+}
+#view-vocab .vq-log__item:last-child { border-bottom: 0; }
+#view-vocab .vq-log__wrong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 6px 2px;
+  font-size: .8rem;
+  color: var(--ink-faint);
+  line-height: 1.6;
+}
+#view-vocab .vq-log__wrong-lab {
+  color: var(--accent-ink);
+  font-size: .74rem;
+  letter-spacing: .04em;
+  margin-right: 2px;
+}
+#view-vocab .vq-log__wrong b {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text-main);
+}
+#view-vocab .vq-log__wrong i {
+  font-style: normal;
+  opacity: .45;
+  margin: 0 1px;
+}
+#view-vocab .vq-log__dots { opacity: .55; }

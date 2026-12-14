@@ -39,7 +39,7 @@
     return `background:linear-gradient(135deg,${c[0]},${c[1]})`;
   };
 
-  const audioSrc = (m) => m.file || ('audio/music/' + m.id + '.mp3');
+  const audioSrc = (m) => m.file || ('audio/music/' + m.id + '.m4a');
 
   // 站点风格歌词弹窗（复用 .modal 样式，单例，不新增结构到 HTML）
   let lyricSong = null;   // 当前打开歌词对应的歌曲

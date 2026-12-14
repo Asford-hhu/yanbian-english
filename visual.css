@@ -1,0 +1,32 @@
+﻿/* =============================================================================
+   visual.css —— 跨页面视觉补充
+   概览页样式由 dash-home.css 独立承载，本文件只保留全局印章。
+   ========================================================================== */
+
+:root {
+  --yb-seal-global: linear-gradient(150deg, #4fd8ff 0%, #4d7bff 58%, #8b6cf6 100%);
+  --yb-on-seal-global: #fffdf9;
+  --yb-seal-inset-global: rgba(255, 255, 255, .28);
+  --yb-seal-shadow-global: rgba(109, 75, 216, .42);
+}
+
+@media (min-width: 721px) {
+  .margin-mark,
+  .vd-panel__mark {
+    width: 42px;
+    height: 42px;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    border-radius: 9px;
+    background: var(--yb-seal-global);
+    color: var(--yb-on-seal-global);
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-style: normal;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .06em;
+    box-shadow: 0 2px 8px -3px var(--yb-seal-shadow-global);
+  }
+}

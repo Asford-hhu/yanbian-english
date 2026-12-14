@@ -26,7 +26,7 @@
 /* 3D 画布：深蓝黑虚空，外圈渐隐，无边框（卡片描边已够） */
 .wg-stage {
   position: relative;
-  height: 160px;
+  height: 224px;
   margin: 0 -6px 0;
   border-radius: 14px;
   overflow: hidden;
@@ -135,7 +135,7 @@
 .wg-fs__veil {
   position: absolute; inset: 0;
   background: radial-gradient(130% 100% at 50% 42%, rgba(8, 11, 22, .50) 0%, rgba(4, 6, 14, .74) 68%, rgba(2, 3, 9, .88) 100%);
-  -webkit-backdrop-filter: blur(26px) saturate(.72); backdrop-filter: blur(26px) saturate(.72);
+  /* 性能：全屏图谱暗角原本 26px 毛玻璃压在画布上，改纯色渐变 */
   opacity: 0; transition: opacity .22s ease;
 }
 .wg-fs__veil::after { content: none; }
@@ -166,7 +166,7 @@
 .wg-fs__note {
   margin-top: 18px; padding: 12px 24px; border-radius: 999px;
   background: rgba(12, 10, 26, .46);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  /* 性能：说明条不再毛玻璃 */
   min-width: 340px; text-align: center;
 }
 .wg-fs__note .wg-detail { padding: 0; border: 0; margin: 0; }
@@ -180,7 +180,7 @@
   width: 40px; height: 40px; border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, .18); background: rgba(12, 10, 26, .52);
   color: #fff; font-size: 12px; cursor: pointer;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  /* 性能：关闭按钮不再毛玻璃 */
   transition: background .18s, border-color .18s;
 }
 .wg-fs__close:hover, .wg-fs__close:focus-visible { background: rgba(28, 22, 48, .82); border-color: rgba(244, 186, 59, .55); outline: none; }

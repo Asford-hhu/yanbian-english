@@ -1,0 +1,109 @@
+/* 正文可点词：默认不画线，悬停/按下才提示，避免整页虚线 */
+#readingContent .passage b.wd {
+  font-weight: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+/* 悬停：荧光标记（不改变字色，只加紫青底与光晕） */
+#readingContent .passage b.wd:hover,
+#readingContent .passage b.wd:focus-visible {
+  background: rgba(167, 139, 250, .26);
+  box-shadow:
+    0 0 0 1px rgba(196, 181, 253, .75),
+    0 0 14px rgba(139, 92, 246, .55),
+    0 0 28px rgba(79, 216, 255, .28),
+    inset 0 -1.5px 0 rgba(196, 181, 253, .9);
+  border-radius: 4px;
+  padding: 1px 3px;
+  margin: -1px -3px;
+  text-shadow: 0 0 10px rgba(196, 181, 253, .7);
+  transition: background-color .1s ease, box-shadow .16s ease, text-shadow .1s ease;
+}
+/* 关键句里的词（本身有浅底）换更亮一档 */
+#readingContent .passage mark.read-kw b.wd:hover {
+  background: rgba(167, 139, 250, .4);
+  box-shadow:
+    0 0 0 1.5px rgba(216, 205, 255, .9),
+    0 0 16px rgba(139, 92, 246, .7),
+    inset 0 -1.5px 0 rgba(216, 205, 255, .95);
+}
+/* 按下 / 触屏：再亮一档 */
+#readingContent .passage b.wd:active {
+  background: rgba(167, 139, 250, .5);
+  box-shadow:
+    0 0 0 2px rgba(216, 205, 255, .95),
+    0 0 18px rgba(139, 92, 246, .8);
+}
+:root[data-theme="dark"] #readingContent .passage b.wd:hover,
+:root[data-theme="dark"] #readingContent .passage b.wd:focus-visible {
+  background: rgba(167, 139, 250, .36);
+  box-shadow:
+    0 0 0 1.5px rgba(203, 190, 255, .9),
+    0 0 18px rgba(139, 92, 246, .78),
+    0 0 36px rgba(79, 216, 255, .38),
+    inset 0 -1.5px 0 rgba(216, 205, 255, .95);
+  text-shadow: 0 0 12px rgba(203, 190, 255, .8);
+}
+:root[data-theme="dark"] #readingContent .passage b.wd:active {
+  background: rgba(167, 139, 250, .44);
+}
+@media (hover: none) {
+  #readingContent .passage b.wd { transition: background-color .1s ease; }
+}
+
+/* 浮层 */
+.dict-pop {
+  position: fixed;
+  z-index: 3000;
+  width: min(320px, calc(100vw - 24px));
+  padding: 12px 14px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(139, 92, 246, .28);
+  background: rgba(252, 251, 255, .97);
+  box-shadow: 0 18px 40px rgba(30, 20, 70, .22);
+  backdrop-filter: blur(14px);
+  font-size: .82rem;
+  line-height: 1.6;
+  color: #1a1630;
+  animation: dictPop .14s ease both;
+}
+@keyframes dictPop { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+:root[data-theme="dark"] .dict-pop {
+  background: rgba(26, 22, 48, .97);
+  border-color: rgba(167, 139, 250, .3);
+  color: #ece9ff;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+}
+
+.dict-pop__head { display: flex; align-items: baseline; gap: 8px; }
+.dict-pop__w { font-size: 1.02rem; letter-spacing: .01em; }
+.dict-pop__ph { color: #6e6790; font-size: .74rem; }
+:root[data-theme="dark"] .dict-pop__ph { color: #a79fd0; }
+.dict-pop__x {
+  margin-left: auto; border: 0; background: none; cursor: pointer;
+  color: #8b84ac; font-size: 1rem; line-height: 1; padding: 2px 4px;
+}
+
+.dict-pop__zh { margin-top: 4px; font-weight: 600; }
+.dict-pop__zh.is-miss { font-weight: 400; opacity: .72; }
+.dict-pop.is-loading .dict-pop__zh { opacity: .65; }
+
+.dict-pop__defs { margin: 6px 0 0; padding: 0 0 0 14px; max-height: 132px; overflow: auto; }
+.dict-pop__defs li { margin: 2px 0; font-size: .76rem; color: #3b3453; }
+:root[data-theme="dark"] .dict-pop__defs li { color: #cdc7ea; }
+.dict-pop__defs i { font-style: normal; color: #8b5cf6; margin-right: 4px; }
+.dict-pop__defs em { display: block; font-style: italic; opacity: .72; }
+
+.dict-pop__foot { display: flex; gap: 8px; margin-top: 10px; }
+.dict-pop__say, .dict-pop__add {
+  flex: 1; padding: 6px 8px; border-radius: 9px;
+  border: 1px solid rgba(139, 92, 246, .32);
+  background: rgba(139, 92, 246, .08);
+  color: inherit; font-size: .76rem; cursor: pointer;
+}
+.dict-pop__say:hover, .dict-pop__add:hover { background: rgba(139, 92, 246, .18); }
+.dict-pop__add.is-on { border-color: #059669; background: rgba(5, 150, 105, .12); color: #057a55; }
+:root[data-theme="dark"] .dict-pop__add.is-on { color: #6ee7b7; }

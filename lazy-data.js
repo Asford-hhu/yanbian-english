@@ -1,0 +1,80 @@
+/* 砚边 · 大体积数据包按需加载
+ * 背景：首屏固定注入约 8.7MB 脚本，其中模考 3.5MB、阅读/听说扩展、关键句等
+ * 只在对应模块用到。全部在首帧解析会让低性能设备产生 0.5–1s 长任务，
+ * 点击/拖拽输入全部排队。这里改为打开模块时再加载；
+ * 各数据包自带“到达后合并 + 补绘”逻辑（refresh），无需修改渲染代码。 */
+(function () {
+  'use strict';
+  var V = '?v=20261201c';
+  var BASE = '';
+  var MAP = {
+    // 模考：数据与渲染器必须同批到达；到达前阻塞渲染，避免旧渲染器先画出空壳
+    mock: { block: true, files: ['mock-exam-data.js', 'mock-exam-view.js'] },
+    // 阅读：扩展包到达后再渲染；面板路径由 hero-deck 的重试循环补绘
+    reading: { block: true, files: ['reading-extra.js', 'reading-keypoints.js', 'keypoints-data.js'] },
+    // 听说：扩展包到达后再渲染；面板路径由 hero-deck 的重试循环补绘
+    listening: { block: true, files: ['listening-extra.js', 'listening-extra2.js', 'listen-audio.js', 'keypoints-data.js'] },
+    // 词汇：3.2MB 词库是启动长任务的最大来源；首页图谱会等待数据，启动后空闲预取
+    vocab: { block: true, files: ['vocab-cet.js', 'vocab-data.js'] }
+  };
+  var state = {}, done = {}, pending = {};
+
+  function loadOne(src) {
+    if (done[src]) return Promise.resolve();
+    if (pending[src]) return pending[src];
+    pending[src] = new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = BASE + src + V;
+      s.async = false;
+      s.onload = function () { done[src] = 1; resolve(); };
+      s.onerror = function () { delete pending[src]; reject(new Error('lazy load failed: ' + src)); };
+      document.head.appendChild(s);
+    });
+    return pending[src];
+  }
+
+  function load(view, quiet) {
+    if (state[view]) return state[view];
+    var files = MAP[view].files;
+    state[view] = files.reduce(function (p, f) {
+      return p.then(function () { return loadOne(f); });
+    }, Promise.resolve()).then(function () {
+      return new Promise(function (r) { setTimeout(r, 0); });
+    }).then(function () {
+      done[view] = 1;
+      if (view === 'vocab') window.__ybVocabPrimed = 1;
+      var Y = window.__YANBIAN__;
+      try { if (typeof window.__ybOnData === 'function') window.__ybOnData(view); } catch (e) {}
+      var cur = '';
+      try { cur = Y && typeof Y.currentView === 'function' ? Y.currentView() : ''; } catch (e) {}
+      if (!quiet || cur === view) {
+        try { if (Y && Y.refresh) Y.refresh(); } catch (e) {}
+      }
+    }).catch(function (err) {
+      state[view] = null;
+      try { console.warn('[yanbian] lazy data:', err && err.message); } catch (e) {}
+    });
+    return state[view];
+  }
+
+  /* 词库是首页 3D 图谱的数据源，但图谱自带等待轮询；
+     启动后趁空闲预取，把 3.2MB 的解析避开首秒交互窗口。
+     窄屏没有图谱，只在打开词汇模块时才加载。 */
+  function prefetchVocab() {
+    var wide = !window.matchMedia || window.matchMedia('(min-width:1080px)').matches;
+    if (!wide) return;
+    var go = function () { load('vocab', true); };
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1200 });
+    else setTimeout(go, 800);
+  }
+  setTimeout(prefetchVocab, 1600);
+
+  /* 返回 true 表示本次先不渲染（等数据到达后由 refresh 补绘） */
+  window.__ybLazy = function (view) {
+    var m = MAP[view];
+    if (!m) return false;
+    if (done[view]) return false;
+    load(view);
+    return !!m.block;
+  };
+})();

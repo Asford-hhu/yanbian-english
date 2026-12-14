@@ -1,0 +1,798 @@
+﻿/* =============================================================================
+   dash-home.js —— 概览（Dashboard）重制版
+   接管 window.__YANBIAN__.RENDERERS.dashboard，渲染 .dh 仪表盘。
+   ========================================================================== */
+(() => {
+  const Y = window.__YANBIAN__;
+  if (!Y) return;
+  const { esc, getS, navigate, toast, DATA } = Y;
+
+  const KEY_BRIEF = 'yansbian_brief_v1';
+  const MAX_REFRESH = 3;
+  window.YANBIAN_BRIEF_ENDPOINT = window.YANBIAN_BRIEF_ENDPOINT || '/functions/v1/app/api/brief';
+  const BRIEF_ENDPOINT = window.YANBIAN_BRIEF_ENDPOINT;
+
+  let currentVariant = 0;
+  let activeLines = null;
+  let activeBrief = null;
+  let activeQuote = null;
+  let requestState = null;
+  let closeBriefHandler = null;
+
+  /* ---------------------------------------------------------------- 工具 */
+  const pad = n => String(n).padStart(2, '0');
+  const todayKey = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  function daysToContest() {
+    const now = new Date();
+    let exam = new Date(now.getFullYear(), 3, 11);
+    if (now > exam) exam = new Date(now.getFullYear() + 1, 3, 11);
+    return Math.max(0, Math.ceil((exam - now) / 86400000));
+  }
+
+  function totalAnswered(S) {
+    let n = 0;
+    Object.values(S.practice || {}).forEach(sec => { n += Object.keys(sec || {}).length; });
+    return n;
+  }
+
+  function correctRate(S) {
+    let total = 0, ok = 0;
+    Object.values(S.practice || {}).forEach(sec => {
+      Object.values(sec || {}).forEach(r => { total++; if (r && r.correct) ok++; });
+    });
+    (S.mockRuns || []).forEach(r => { total += r.total || 0; ok += r.score || 0; });
+    return total ? Math.round(ok / total * 100) : 0;
+  }
+
+  function streakOf(S) {
+    const set = new Set(S.checkins || []);
+    let n = 0;
+    const d = new Date();
+    if (!set.has(todayKey())) d.setDate(d.getDate() - 1);
+    for (;;) {
+      const k = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      if (!set.has(k)) break;
+      n++;
+      d.setDate(d.getDate() - 1);
+      if (n > 999) break;
+    }
+    return n;
+  }
+
+  function last7(S) {
+    const daily = S.vocabDaily || {};
+    const out = [];
+    const d = new Date();
+    d.setDate(d.getDate() - 6);
+    for (let i = 0; i < 7; i++) {
+      const k = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      out.push({ key: k, label: '日一二三四五六'[d.getDay()], n: Number(daily[k] || 0), isToday: i === 6 });
+      d.setDate(d.getDate() + 1);
+    }
+    return out;
+  }
+
+  function seedOf(day) {
+    let h = 0;
+    for (let i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) % 9973;
+    return h;
+  }
+
+  function greeting() {
+    const h = new Date().getHours();
+    if (h < 6) return '夜里';
+    if (h < 11) return '早上';
+    if (h < 14) return '中午';
+    if (h < 18) return '下午';
+    return '晚上';
+  }
+
+  /* ---------------------------------------------------------------- 简报 */
+  function buildBrief(S, variant = 0) {
+    const day = todayKey();
+    const v = ((variant % 3) + 3) % 3;
+    const acc = correctRate(S);
+    const streak = streakOf(S);
+    const ans = totalAnswered(S);
+    const wrong = (S.vocabWrong || []).length;
+    const readingLeft = Math.max(0, ((DATA && DATA.reading) || []).length - Object.keys(S.readingDone || {}).length);
+
+    let states;
+    if (!ans && !streak) {
+      states = [
+        `0 次答题，距大英赛 ${daysToContest()} 天，先做三分钟`,
+        '0 次答题，今天先完成一个最小动作',
+        '0 次答题，从一篇短文开始今天'
+      ];
+    } else if (acc >= 75) {
+      states = [
+        `正确率 ${acc}%，节奏稳，今天加一篇长文`,
+        `${acc}% 正确率，保持节奏，再读一篇`,
+        `正确率 ${acc}%，基础稳，今天练长文`
+      ];
+    } else if (acc >= 50) {
+      states = [
+        `正确率 ${acc}%，能读懂，细节题还漏`,
+        `${acc}% 正确率，先补细节，再提速`,
+        `正确率 ${acc}%，稳定发挥，再练一篇`
+      ];
+    } else {
+      states = [
+        `正确率 ${acc}%，先保正确率，再谈速度`,
+        `${acc}% 正确率，今天只解决一类错题`,
+        `正确率 ${acc}%，慢一点，把原文读透`
+      ];
+    }
+
+    let causes;
+    if (wrong >= 8) causes = [
+      `错词攒到 ${wrong} 个，卡住的多是近义词辨析`,
+      `${wrong} 个错词没清，阅读选项容易混`,
+      `错词累积到 ${wrong} 个，词义边界还不稳`
+    ];
+    else if (acc && acc < 60) causes = [
+      '错题集中在推理题，选项读得快、原文没回看',
+      '推理题占比高，关键句定位还不够稳',
+      '细节定位偏弱，长句停顿打乱了理解'
+    ];
+    else if (!ans) causes = [
+      '没有答题记录，先做一篇才知道卡在哪',
+      '当前缺练习样本，先用一篇短文摸底',
+      '还没有做题反馈，先完成一次限时阅读'
+    ];
+    else causes = [
+      '错题分散，没有明显短板，保持每天一篇即可',
+      '练习节奏连续，问题分散在个别长句',
+      '基础题稳定，失分点多在个别难题'
+    ];
+
+    let picks;
+    if (readingLeft > 0 && (!ans || acc < 70)) picks = [
+      `今天读一篇六级短文，${readingLeft} 篇待读里挑最短的`,
+      `从 ${readingLeft} 篇待读里选一篇，限时八分钟`,
+      `今天精读一篇短文，先完成 ${readingLeft} 篇中的第一篇`
+    ];
+    else if (wrong > 0) picks = [
+      `先清 ${Math.min(wrong, 10)} 个错词，再做一轮小测`,
+      `用十分钟复习 ${Math.min(wrong, 10)} 个错词`,
+      `先过 ${Math.min(wrong, 10)} 个错词，再读一句话`
+    ];
+    else if (streak < 3) picks = [
+      '连续三天，先把打卡稳住，别追量',
+      '今天学习二十分钟，把连续记录续上',
+      '先完成二十分钟练习，再考虑加量'
+    ];
+    else picks = [
+      '今天写三句话，用两个替换词收尾',
+      '写一段三句话摘要，替换两个常见词',
+      '用三句话复盘今天，加入两个新表达'
+    ];
+
+    return { state: states[v], cause: causes[v], pick: picks[v], seed: seedOf(day + ':' + v), acc, streak, ans, wrong, readingLeft };
+  }
+
+  function statsOf(S, b) {
+    let weak = 'steady';
+    if (!b.ans && !b.streak) weak = 'start';
+    else if (b.wrong >= 5) weak = 'vocab';
+    else if (b.readingLeft > 0 && b.acc < 70) weak = 'reading';
+    else if (!Object.keys(S.practice?.listening || {}).length) weak = 'listen';
+    return {
+      ans: b.ans,
+      acc: b.acc,
+      streak: b.streak,
+      today: Number((S.vocabDaily || {})[todayKey()] || 0),
+      wrong: b.wrong,
+      readingLeft: b.readingLeft,
+      contestDays: daysToContest(),
+      weak
+    };
+  }
+
+  function normalizeLines(lines) {
+    if (!Array.isArray(lines) || lines.length !== 3) return null;
+    const labels = ['学情', '归因', '建议'];
+    const out = [];
+    for (let i = 0; i < labels.length; i++) {
+      const item = lines.find(x => x && x.k === labels[i]);
+      if (!item || typeof item.v !== 'string' || !item.v.trim()) return null;
+      out.push({ k: labels[i], v: item.v.trim() });
+    }
+    return out;
+  }
+
+  function localLines(S, b, variant = currentVariant) {
+    try {
+      const local = buildBrief(S, variant);
+      return [
+        { k: '学情', v: local.state },
+        { k: '归因', v: local.cause },
+        { k: '建议', v: local.pick }
+      ];
+    } catch (e) {
+      return [
+        { k: '学情', v: '0 次答题，先读一篇短文。' },
+        { k: '归因', v: '今天还没有新的学习记录。' },
+        { k: '建议', v: '现在读一篇六级短文，十分钟完成。' }
+      ];
+    }
+  }
+
+  function readCache() {
+    try {
+      const value = JSON.parse(localStorage.getItem(KEY_BRIEF) || 'null');
+      return value && normalizeLines(value.lines) ? value : null;
+    } catch (e) { return null; }
+  }
+
+  function writeCache(value) {
+    try { localStorage.setItem(KEY_BRIEF, JSON.stringify(value)); } catch (e) {}
+  }
+
+  function cacheForToday() {
+    const cache = readCache();
+    return cache && cache.day === todayKey() ? cache : null;
+  }
+
+  function requestBrief(S, b) {
+    if (location.protocol === 'file:') return;
+    const stats = statsOf(S, b);
+    const statsKey = JSON.stringify(stats);
+    const day = todayKey();
+    const prev = readCache();
+    let refreshCount = 0;
+    if (prev && prev.day === day) {
+      if (prev.statsKey === statsKey) return;
+      refreshCount = prev.refreshDay === day ? Number(prev.refreshCount) || 0 : 0;
+      if (refreshCount >= MAX_REFRESH) return;
+    }
+    const requestKey = day + '|' + statsKey;
+    if (requestState && requestState.key === requestKey) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    requestState = { key: requestKey, controller };
+    const seed = seedOf(day + '|' + statsKey + '|' + currentVariant);
+
+    fetch(BRIEF_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ day, stats, seed }),
+      signal: controller.signal,
+      credentials: 'same-origin'
+    }).then(async response => {
+      if (response.status === 204 || !response.ok) return;
+      const data = await response.json();
+      const lines = normalizeLines(data && data.lines);
+      if (!lines) return;
+      const cache = {
+        day,
+        lines,
+        source: 'agent',
+        ts: Date.now(),
+        statsKey,
+        refreshDay: day,
+        refreshCount: refreshCount + 1
+      };
+      writeCache(cache);
+      patchBrief(lines);
+    }).catch(() => {}).finally(() => {
+      clearTimeout(timer);
+      if (requestState && requestState.key === requestKey) requestState = null;
+    });
+  }
+
+  function patchBrief(lines) {
+    activeLines = lines;
+    const root = document.querySelector('.dh');
+    if (!root) return;
+    if (speakState.status !== 'idle') stopSpeak();
+    const title = root.querySelector('.dh-verdict__t');
+    const cause = root.querySelector('.dh-verdict__s');
+    const go = root.querySelector('#dhGo');
+    if (title) title.textContent = lines[0].v;
+    if (cause) cause.textContent = lines[1].v;
+    if (go) go.textContent = lines[2].v;
+    const labels = ['学情', '归因', '建议'];
+    root.querySelectorAll('.dh-brief__line').forEach((el, i) => {
+      if (lines[i]) el.innerHTML = `<i>${labels[i]}</i>${esc(lines[i].v)}`;
+    });
+  }
+
+  /* ---------------------------------------------------------------- 资料 */
+  const QUOTES = [
+    ['The limits of my language mean the limits of my world.', '语言的边界，就是世界的边界。'],
+    ['A different language is a different vision of life.', '换一种语言，就是换一种看世界的方式。'],
+    ['Learning never exhausts the mind.', '学习从不会让心智枯竭。'],
+    ['To learn a language is to have one more window from which to look at the world.', '学一门语言，是多开一扇看世界的窗。'],
+    ['Reading is to the mind what exercise is to the body.', '阅读之于头脑，如运动之于身体。'],
+  ];
+
+  function newsPool() {
+    const a = (DATA && Array.isArray(DATA.news) && DATA.news.length) ? DATA.news : null;
+    if (a) return a;
+    const v2 = window.YANBIAN_NEWS_V2;
+    if (v2 && Array.isArray(v2.articles) && v2.articles.length) return v2.articles;
+    if (Array.isArray(window.YANBIAN_NEWS) && window.YANBIAN_NEWS.length) return window.YANBIAN_NEWS;
+    return [];
+  }
+
+  function pickNews() {
+    const list = newsPool().filter(n => n && (n.images && n.images.length));
+    const any = list.length ? list : newsPool();
+    if (!any.length) return null;
+    return any[seedOf(todayKey() + 'n') % any.length];
+  }
+
+  /* ---------------------------------------------------------------- 演示数据 */
+  const demoOn = () => /[?&]demo=1/.test(location.search);
+  const DEMO = (() => {
+    const iso = off => {
+      const t = new Date();
+      t.setDate(t.getDate() - off);
+      const m = String(t.getMonth() + 1).padStart(2, '0');
+      const d = String(t.getDate()).padStart(2, '0');
+      return t.getFullYear() + '-' + m + '-' + d;
+    };
+    const daily = {};
+    [22, 34, 0, 18, 41, 12, 26].forEach((n, i) => { daily[iso(6 - i)] = n; });
+    const reading = {};
+    for (let i = 0; i < 14; i++) reading['r' + i] = { correct: i % 3 !== 0 };
+    return {
+      theme: 'dark',
+      checkins: [iso(0), iso(1), iso(2), iso(3), iso(4)],
+      vocabDaily: daily,
+      practice: { reading, listening: {}, mock: {} },
+      vocabWrong: Array.from({ length: 7 }, (_, i) => ({ word: 'w' + i })),
+      mistakes: Array.from({ length: 9 }, (_, i) => ({ id: 'm' + i, src: '阅读' })),
+      vocabSaved: [], vocabMarked: {}, favExpr: [], favReading: [], favListening: [],
+      readingDone: {}, mockRuns: []
+    };
+  })();
+
+  function pickQuote() {
+    return QUOTES[seedOf(todayKey() + 'q') % QUOTES.length];
+  }
+
+  /* ---------------------------------------------------------------- 播报 */
+  let voice = null;
+  function zhVoice() {
+    try {
+      const vs = window.speechSynthesis ? window.speechSynthesis.getVoices() || [] : [];
+      voice = vs.find(v => /^zh/i.test(v.lang) && /(Ting|Xiaoxiao|Yaoyao|Huihui|Liang|Chinese)/i.test(v.name))
+        || vs.find(v => /^zh/i.test(v.lang))
+        || null;
+    } catch (e) { voice = null; }
+    return voice;
+  }
+  if (window.speechSynthesis) {
+    try { window.speechSynthesis.addEventListener('voiceschanged', () => { voice = null; }); } catch (e) {}
+  }
+
+  const speakState = { status: 'idle', idx: -1, timer: 0, generation: 0 };
+
+  function setPlayLabel(text) {
+    const btn = document.getElementById('dhPlay');
+    if (btn) {
+      const span = btn.querySelector('span');
+      if (span) span.textContent = text;
+    }
+  }
+
+  function clearLive() {
+    document.querySelectorAll('.dh-brief__line.is-live').forEach(n => n.classList.remove('is-live'));
+  }
+
+  function stopSpeak(reset = true) {
+    speakState.generation++;
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+    clearTimeout(speakState.timer);
+    speakState.status = 'idle';
+    speakState.idx = -1;
+    clearLive();
+    const root = document.querySelector('.dh');
+    if (root) root.classList.remove('is-speaking');
+    const btn = document.getElementById('dhSpeak');
+    if (btn) btn.setAttribute('aria-pressed', 'false');
+    if (reset) setPlayLabel('开始播放');
+  }
+
+  function finishSpeak(textOnly = false) {
+    stopSpeak(false);
+    setPlayLabel(textOnly ? '仅文字' : '再播一次');
+  }
+
+  function pauseSpeak() {
+    if (speakState.status !== 'playing') return;
+    try { window.speechSynthesis.pause(); } catch (e) {}
+    speakState.status = 'paused';
+    setPlayLabel('继续播放');
+  }
+
+  function resumeSpeak() {
+    if (speakState.status !== 'paused') return;
+    try { window.speechSynthesis.resume(); } catch (e) {}
+    speakState.status = 'playing';
+    setPlayLabel('暂停');
+  }
+
+  function speakLines(lines, onStep) {
+    stopSpeak(false);
+    const has = 'speechSynthesis' in window;
+    const v = zhVoice();
+    const root = document.querySelector('.dh');
+    if (root) root.classList.add('is-speaking');
+    const btn = document.getElementById('dhSpeak');
+    if (btn) btn.setAttribute('aria-pressed', 'true');
+    const generation = speakState.generation;
+
+    if (!has || !v) {
+      speakState.status = 'text';
+      setPlayLabel('仅文字');
+      let i = 0;
+      const stepText = () => {
+        if (generation !== speakState.generation || speakState.status !== 'text') return;
+        if (i >= lines.length) { finishSpeak(true); return; }
+        speakState.idx = i;
+        clearLive();
+        onStep && onStep(i);
+        speakState.timer = setTimeout(() => { i++; stepText(); }, 2600);
+      };
+      stepText();
+      return;
+    }
+
+    speakState.status = 'playing';
+    setPlayLabel('暂停');
+    let i = 0;
+    const step = () => {
+      if (generation !== speakState.generation || speakState.status !== 'playing') return;
+      if (i >= lines.length) { finishSpeak(); return; }
+      speakState.idx = i;
+      clearLive();
+      onStep && onStep(i);
+      const u = new SpeechSynthesisUtterance(lines[i].v);
+      u.lang = 'zh-CN';
+      u.rate = 0.98;
+      u.voice = v;
+      u.onend = () => {
+        if (generation !== speakState.generation) return;
+        speakState.timer = setTimeout(() => { i++; step(); }, 260);
+      };
+      u.onerror = () => {
+        if (generation !== speakState.generation) return;
+        speakState.timer = setTimeout(() => { i++; step(); }, 260);
+      };
+      try { window.speechSynthesis.speak(u); } catch (e) { finishSpeak(); }
+    };
+    step();
+  }
+
+  function speakOne(line, index, lineEls) {
+    stopSpeak(false);
+    const v = zhVoice();
+    if (!('speechSynthesis' in window) || !v) {
+      toast && toast('当前设备无中文音色，已切换仅文字');
+      return;
+    }
+    speakState.status = 'playing';
+    speakState.idx = index;
+    setPlayLabel('暂停');
+    clearLive();
+    if (lineEls[index]) lineEls[index].classList.add('is-live');
+    const u = new SpeechSynthesisUtterance(line.v);
+    u.lang = 'zh-CN';
+    u.rate = 0.98;
+    u.voice = v;
+    u.onend = () => finishSpeak();
+    u.onerror = () => finishSpeak();
+    try { window.speechSynthesis.speak(u); } catch (e) { finishSpeak(); }
+  }
+
+  /* ---------------------------------------------------------------- 图标 */
+  const ICON = {
+    reading: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15"/>',
+    writing: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z"/>',
+    vocab: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v11"/>',
+    listening: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="14" width="4" height="6" rx="1.6"/><rect x="17.5" y="14" width="4" height="6" rx="1.6"/>',
+    news: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    sound: '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a9 9 0 0 1 0 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.8 2.8M14.9 14.9l2.8 2.8M17.7 6.3l-2.8 2.8M9.1 14.9l-2.8 2.8"/>',
+  };
+  const icon = (k, cls = '') =>
+    `<svg class="dh-ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ''}</svg>`;
+
+  /* ---------------------------------------------------------------- 渲染 */
+  function newsInner(news) {
+    const cover = (news && news.images && news.images[0]) || '';
+    const title = news ? (news.title || news.titleZh || '') : '暂无外刊';
+    const meta = news
+      ? [news.level || '', news.words ? `${news.words} 词` : '', news.source || ''].filter(Boolean).join(' · ')
+      : '';
+    return `
+      <div class="dh-news__shot" data-cover="${esc(cover)}">
+        <span class="dh-news__badge" data-lv="${esc(((news && news.level) || '外刊').toUpperCase())}">${esc((news && news.level) || '外刊')}</span>
+      </div>
+      <div class="dh-news__body">
+        <p class="dh-lab">今日外刊</p>
+        <h3 class="dh-news__t">${esc(title)}</h3>
+        <p class="dh-news__m">${esc(meta || '每天一篇，三分钟读完')}</p>
+        <button type="button" class="dh-link dh-link--gold" id="dhNews">读这篇</button>
+      </div>`;
+  }
+
+  function loadCover() {
+    const card = document.querySelector('.dh-news');
+    const shot = card && card.querySelector('.dh-news__shot');
+    if (!shot) return;
+    const url = shot.dataset.cover;
+    card.classList.add('is-empty');
+    shot.classList.remove('has-cover');
+    shot.style.backgroundImage = 'none';
+    if (!url) return;
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => {
+      if (!shot.isConnected) return;
+      shot.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+      card.classList.remove('is-empty');
+      shot.classList.add('has-cover');
+    };
+    img.onerror = () => {
+      if (!shot.isConnected) return;
+      shot.style.backgroundImage = 'none';
+      card.classList.add('is-empty');
+      shot.classList.remove('has-cover');
+    };
+    img.src = url;
+  }
+
+  function patchNews(card, news) {
+    card.innerHTML = newsInner(news);
+    card.querySelector('#dhNews')?.addEventListener('click', () => navigate('news'));
+    loadCover();
+  }
+
+  function render(preferCache = true) {
+    stopSpeak();
+    const root = document.getElementById('view-dashboard');
+    if (!root) return;
+    const S = demoOn() ? DEMO : getS();
+    const day = todayKey();
+    const b = buildBrief(S, currentVariant);
+    const cached = preferCache ? cacheForToday() : null;
+    const lines = cached ? normalizeLines(cached.lines) : localLines(S, b, currentVariant);
+    const week = last7(S);
+    const maxWeek = Math.max(1, ...week.map(w => w.n));
+    const weekTotal = week.reduce((n, w) => n + w.n, 0);
+    const todayWords = (S.vocabDaily || {})[day] || 0;
+    const checked = (S.checkins || []).includes(day);
+    const news = pickNews();
+    const quote = pickQuote();
+    const dateText = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+    activeBrief = b;
+    activeLines = lines;
+    activeQuote = quote;
+
+    const bars = week.map(w => `
+      <li class="dh-week__d${w.isToday ? ' is-today' : ''}">
+        <span class="dh-week__bar" style="--h:${w.n ? Math.max(8, Math.round((w.n / maxWeek) * 100)) + '%' : '4px'}"></span>
+        <span class="dh-week__lab">${w.label}</span>
+      </li>`).join('');
+
+    const newsCover = (news && news.images && news.images[0]) || '';
+    const acts = [
+      { v: 'reading', name: '阅读', note: b.readingLeft ? `${b.readingLeft} 篇待读` : '今天已读', k: 'reading' },
+      { v: 'vocab', name: '词汇', note: b.wrong ? `${b.wrong} 个待复习` : '错词已清', k: 'vocab' },
+      { v: 'writing', name: '写作', note: '三句话起笔', k: 'writing' },
+      { v: 'listening', name: '听说', note: '跟读五分钟', k: 'listening' },
+    ].map(a => `
+      <button type="button" class="dh-act" data-goto="${a.v}">
+        ${icon(a.k, 'dh-act__ic')}
+        <span class="dh-act__t">${a.name}</span>
+        <span class="dh-act__n">${esc(a.note)}</span>
+        ${icon('arrow', 'dh-act__go')}
+      </button>`).join('');
+
+    root.innerHTML = `
+      <section class="dh" data-state="idle">
+        <header class="dh-top">
+          <p class="dh-top__when">${esc(dateText)} · ${greeting()}好</p>
+          <div class="dh-top__right">
+            <span class="dh-pill${checked ? ' is-done' : ''}" id="dhCheck" role="button" tabindex="0" aria-label="${checked ? '今日已打卡' : '今日打卡'}">
+              ${checked ? icon('check') + '已打卡' : '打卡'}
+            </span>
+            <span class="dh-pill dh-pill--ghost">距大英赛 ${daysToContest()} 天</span>
+          </div>
+        </header>
+
+        <div class="dh-grid">
+          <article class="dh-card dh-verdict">
+            <p class="dh-lab">今日</p>
+            <div class="dh-verdict__row">
+              <h2 class="dh-verdict__t">${esc(lines[0].v)}</h2>
+              <p class="dh-verdict__s">${esc(lines[1].v)}</p>
+              <div class="dh-verdict__foot">
+                <button type="button" class="dh-link" id="dhReroll">换一条</button>
+                <button type="button" class="dh-link dh-link--gold" id="dhGo">${esc(lines[2].v)}</button>
+              </div>
+            </div>
+            <ul class="dh-verdict__stats">
+              <li><b>${todayWords}</b><span>今日记词</span></li>
+              <li><b>${b.streak}</b><span>连续天数</span></li>
+              <li><b>${b.acc}%</b><span>正确率</span></li>
+            </ul>
+          </article>
+
+          <article class="dh-card dh-speak">
+            <div class="dh-speak__head">
+              <p class="dh-lab">AI 播报</p>
+              <span class="dh-speak__tag">学情 · ${Math.round(b.streak)} 天</span>
+            </div>
+            <div class="dh-wave" aria-hidden="true">
+              ${Array.from({ length: 16 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}
+            </div>
+            <button type="button" class="dh-speak__btn" id="dhSpeak" aria-pressed="false">
+              ${icon('sound')}<span>听今天的学情</span>
+            </button>
+          </article>
+
+          <article class="dh-card dh-week">
+            <p class="dh-lab">近 7 日 · 记词</p>
+            <ul class="dh-week__list">${bars}</ul>${weekTotal ? '' : '<p class="dh-week__hint">这周还没有记词记录，今天先从 10 个词开始。</p>'}
+            <div class="dh-week__foot">
+              <span><b>${weekTotal}</b> 词 · 近 7 日</span>
+              <span><b>${b.ans}</b> 累计答题</span>
+            </div>
+          </article>
+
+          <article class="dh-card dh-news${newsCover ? ' is-empty' : ' is-empty'}">
+            ${newsInner(news)}
+          </article>
+
+          <article class="dh-card dh-quote">
+            <p class="dh-lab">今日一句</p>
+            <p class="dh-quote__en">${esc(quote[0])}</p>
+            <p class="dh-quote__zh">${esc(quote[1])}</p>
+            <button type="button" class="dh-link" id="dhSay">${icon('sound', 'dh-ic--sm')}读这句</button>
+          </article>
+
+          <nav class="dh-acts">${acts}</nav>
+        </div>
+
+        <div class="dh-brief" id="dhBrief" hidden aria-hidden="true">
+          <div class="dh-brief__veil" data-close></div>
+          <div class="dh-brief__sheet" role="dialog" aria-modal="true" aria-label="今日学情播报">
+            <header class="dh-brief__head">
+              <div>
+                <p class="dh-lab">AI 播报 · 文字稿</p>
+                <p class="dh-brief__date">${esc(dateText)}</p>
+              </div>
+              <button type="button" class="dh-brief__close" data-close aria-label="关闭">✕</button>
+            </header>
+            <div class="dh-brief__lines">
+              <p class="dh-brief__line"><i>学情</i>${esc(lines[0].v)}</p>
+              <p class="dh-brief__line"><i>归因</i>${esc(lines[1].v)}</p>
+              <p class="dh-brief__line"><i>建议</i>${esc(lines[2].v)}</p>
+            </div>
+            <footer class="dh-brief__foot">
+              <button type="button" class="dh-brief__play" id="dhPlay">${icon('sound')}<span>开始播放</span></button>
+              <p class="dh-brief__note">语音由系统中文音色合成，可在中途暂停</p>
+            </footer>
+          </div>
+        </div>
+      </section>`;
+
+    bind(root, S, b, quote);
+    loadCover();
+    if (preferCache) requestBrief(S, b);
+  }
+
+  function bind(root, S, b, quote) {
+    const brief = root.querySelector('#dhBrief');
+    const playBtn = root.querySelector('#dhPlay');
+    const getLines = () => activeLines || localLines(S, b, currentVariant);
+    const briefRoot = () => brief.closest('.dh') || document.querySelector('.dh') || root;
+
+    const openBrief = () => {
+      const lines = getLines();
+      const labels = ['学情', '归因', '建议'];
+      briefRoot().querySelectorAll('.dh-brief__line').forEach((el, i) => {
+        el.innerHTML = `<i>${labels[i]}</i>${esc(lines[i].v)}`;
+      });
+      brief.hidden = false;
+      brief.setAttribute('aria-hidden', 'false');
+      requestAnimationFrame(() => {
+        brief.classList.add('is-open');
+        brief.querySelector('.dh-brief__close')?.focus({ preventScroll: true });
+      });
+    };
+    const closeBrief = () => {
+      stopSpeak();
+      brief.classList.remove('is-open');
+      brief.setAttribute('aria-hidden', 'true');
+      setTimeout(() => { brief.hidden = true; }, 220);
+    };
+    closeBriefHandler = closeBrief;
+
+    brief.addEventListener('click', e => {
+      if (e.target.closest('[data-close]')) closeBrief();
+    });
+
+    root.querySelector('#dhSpeak')?.addEventListener('click', openBrief);
+    root.querySelector('#dhReroll')?.addEventListener('click', () => {
+      currentVariant = (currentVariant + 1) % 3;
+      render(false);
+    });
+    const checkIn = () => {
+      const st = getS();
+      if ((st.checkins || []).includes(todayKey())) return;
+      st.checkins = st.checkins || [];
+      st.checkins.push(todayKey());
+      Y.save && Y.save();
+      Y.updateChrome && Y.updateChrome();
+      toast && toast('已打卡 · 第 ' + streakOf(st) + ' 天');
+      render(true);
+    };
+    root.querySelector('#dhCheck')?.addEventListener('click', checkIn);
+    root.querySelector('#dhCheck')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); checkIn(); }
+    });
+    root.querySelector('#dhGo')?.addEventListener('click', () => {
+      const target = (b.readingLeft > 0 || !b.ans) ? 'reading' : (b.wrong ? 'vocab' : 'writing');
+      navigate(target);
+    });
+    root.querySelector('#dhNews')?.addEventListener('click', () => navigate('news'));
+    root.querySelector('#dhSay')?.addEventListener('click', () => {
+      if (Y.speak && activeQuote) Y.speak(activeQuote[0], 0.92);
+    });
+
+    root.querySelectorAll('.dh-act').forEach(btn => {
+      btn.addEventListener('click', () => navigate(btn.dataset.goto));
+    });
+
+    playBtn?.addEventListener('click', () => {
+      if (speakState.status === 'playing') { pauseSpeak(); return; }
+      if (speakState.status === 'paused') { resumeSpeak(); return; }
+      const lineEls = [...briefRoot().querySelectorAll('.dh-brief__line')];
+      speakLines(getLines(), i => {
+        lineEls.forEach((el, k) => el.classList.toggle('is-live', k === i));
+      });
+    });
+
+    root.querySelectorAll('.dh-brief__line').forEach((el, i) => {
+      el.addEventListener('click', () => speakOne(getLines()[i], i, [...briefRoot().querySelectorAll('.dh-brief__line')]));
+    });
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && closeBriefHandler) closeBriefHandler();
+  });
+
+  /* ---------------------------------------------------------------- 挂载 */
+  const R = Y.RENDERERS;
+  if (R) {
+    R.dashboard = function () {
+      render(true);
+      let tries = 0;
+      const retry = () => {
+        if (tries++ >= 8) return;
+        const card = document.querySelector('.dh-news');
+        if (!card) return;
+        const news = pickNews();
+        if (news) { patchNews(card, news); return; }
+        setTimeout(retry, 500);
+      };
+      setTimeout(retry, 400);
+      setTimeout(loadCover, 700);
+      setTimeout(loadCover, 2400);
+    };
+    R.dashboard.__dh = true;
+    if (typeof Y.currentView === 'function' && Y.currentView() === 'dashboard') R.dashboard();
+  }
+})();

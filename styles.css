@@ -619,6 +619,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   .stat-cell:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
   .grid--3 { grid-template-columns: repeat(2, 1fr); }
 }
+/* 仅手机显示：提示研习路径表可横向滑动 */
+.path-scroll-hint { display: none; }
 @media (max-width: 720px) {
   .spine {
     transform: translateX(-100%);
@@ -649,6 +651,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   .timer-dial__time { font-size: 2.1rem; }
   .page-foot { flex-direction: column; gap: var(--sp-1); }
   .heatmap { grid-template-columns: repeat(10, 1fr); }
+  /* 研习路径表：手机上允许横向滑动，避免列被挤成竖排单字 */
+  .path-table { min-width: 560px; }
+  /* 资源条目：标题与说明改上下两行，避免说明接在标题后串行 */
+  .resource-link { align-items: flex-start; }
+  .resource-link__body { display: flex; flex-direction: column; gap: 2px; }
+  .path-scroll-hint { display: block; margin: 6px 4px 0 0; text-align: right; font-family: var(--font-serif); font-size: .78rem; color: var(--ink-soft); opacity: .75; }
+  /* 手机端字号整体收一档：基准 16→15px，标题与阅读段落同步收紧 */
+  html { font-size: 93.75%; }
+  .page-head h1 { font-size: clamp(1.9rem, 8vw, 2.3rem); }
+  .lede { font-size: .96rem; }
+  .sec-head h2 { font-size: 1.4rem; }
+  .passage { font-size: .96rem; line-height: 1.85; }
 }
 @media (max-width: 400px) {
   .stat-strip { grid-template-columns: 1fr 1fr; }

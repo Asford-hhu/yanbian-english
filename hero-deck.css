@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&display=swap") screen and (min-width: 721px);
 
 /* ============================================================================
    砚边 · 桌面端首屏（Hero + 模块台 + 内嵌面板）
@@ -68,7 +67,7 @@
     height: 100%;
     object-fit: cover;
     transform: scale(1.03);
-    filter: saturate(1.06) contrast(1.02);
+    /* 性能：全屏视频不再挂 filter，调色由视频本体承担（原 saturate(1.06) contrast(1.02)） */
   }
   .vd-hero__veil {
     position: absolute;
@@ -343,20 +342,19 @@
   .vd-index {
     position: absolute;
     right: clamp(28px, 4vw, 68px);
-    top: clamp(168px, 24vh, 252px);
+    top: clamp(188px, 28vh, 300px);
     z-index: 3;
     display: flex;
     flex-direction: column;
-    width: min(424px, 40vw);
+    width: min(500px, 42vw);
     max-height: calc(100% - 210px);
     padding: 16px 16px 13px;
     border: 1px solid rgba(255, 255, 255, .17);
     border-radius: 20px;
     background:
-      linear-gradient(165deg, rgba(22, 14, 48, .66) 0%, rgba(13, 8, 30, .44) 100%);
+      linear-gradient(165deg, rgba(22, 14, 48, .88) 0%, rgba(13, 8, 30, .78) 100%);
     box-shadow: 0 26px 64px rgba(8, 4, 22, .46), inset 0 1px 0 rgba(255, 255, 255, .16);
-    -webkit-backdrop-filter: blur(20px) saturate(135%);
-    backdrop-filter: blur(20px) saturate(135%);
+    /* 性能：去掉 20px 毛玻璃（背后是播放中的视频），改用加深实底保持可读性 */
     color: rgba(255, 255, 255, .86);
     animation: vd-rise .7s var(--ease) both .2s;
   }
@@ -492,9 +490,8 @@
   .vd-panel__scrim {
     position: absolute;
     inset: 0 0 0 var(--spine-w);
-    background: rgba(24, 15, 52, .46);
-    -webkit-backdrop-filter: blur(12px) saturate(125%);
-    backdrop-filter: blur(12px) saturate(125%);
+    background: rgba(16, 10, 36, .80);
+    /* 性能：此层覆盖 1196x760，backdrop-filter 会让合成器每帧重采样背后视频；改实色 */
     opacity: 0;
     pointer-events: none;
     transition: opacity .3s var(--ease);
@@ -660,4 +657,28 @@
   .vd-here__dot { animation: none; }
   .vd-index { animation: none; }
   .vd-ix, .vd-ix__no, .vd-ix__arrow, .vd-btn, .vd-panel__sheet { transition: none; }
+}
+
+/* ==============================================================
+   桌面端性能层（2026-12-02）
+   问题：面板内容 / 侧栏 / 目录卡上有 20+ 条 backdrop-filter，
+   背后是持续播放的 1080p 视频，合成器每帧都要重采样+模糊，
+   实测滚动 30ms/帧、3D 拖拽 25ms/帧、点模块 115ms。
+   处置：桌面端统一关闭这几类大面积毛玻璃，改用已有的半透明实底
+   （卡片本身是 rgba(.74/.94) 实色，去掉模糊后观感差异很小）。
+   不改任何 HTML / JS / 功能。
+   ============================================================== */
+@media (min-width: 721px) {
+  .vd-panel__body *,
+  .vd-panel__sheet,
+  .vd-index,
+  .spine,
+  .toast,
+  .modal__sheet {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* 去掉模糊后把几处偏透的底补实一点，避免文字压在视频上看不清 */
+  .vd-panel__sheet { background-color: rgba(20, 15, 40, .975); }
+  .spine { background-color: rgba(20, 16, 40, .96); }
 }

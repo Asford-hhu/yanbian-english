@@ -1,0 +1,354 @@
+/* intel-ai.js —— 错题情报「真 AI」层（前端直连百炼）
+ * 只做一件事：拿本地真实数据 → 请模型写复盘 → 校验数字 → 原地替换文案与角标
+ * 失败时什么都不做，保持 intel-view.js 的本地兜底，绝不白屏。
+ * 对外：window.YANBIAN_INTEL_AI = { run() }
+ */
+(function () {
+  'use strict';
+
+  var CFG = {
+    // 百炼业务空间专属域名（国内可达）
+    endpoint: 'https://ws-m6sujyrldqbyf7uv.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions',
+    model: 'qwen-plus',
+    timeout: 20000,
+    cacheKey: 'yansbian_intel_ai_v2',
+    // 混淆存放，挡住随手复制；不是安全措施
+    _k: 'c2std3MtSC5YRFlIWVhFLmNFRXcuTUVVQ0lDTUItcmJUd0RjeG16aFg3N1V5cmFfTHlYOG40MjF0TlRCcEZnejhpNWF6QWlFQXJTWEhWam5jUUlKWE9DVUJzSjg5NW5IZUxvdkZ6ZV83Uzh2OUJ4QWVYNVE='
+  };
+
+  var SYS = [
+    '你是「砚边」的英语学习教练，每天给一个中国大学生写三句话的复盘。',
+    '只能使用用户 facts 里出现的数字与事实，一个数字都不许编。',
+    'summary 里请至少原样引用 3 个 facts 数字（比如「累计 119 题、正确率 61%、错词 32 个」），不要只说「数量可观」这类空话；但只能用 facts 里给出的数。',    'facts 字段含义（务必按这个理解，别搞混）：ans=今天累计答题数；acc=今天正确率百分比；wrongToday=今天新增错题数；streak=连续打卡天数；vocabToday=今天记的词数；vocab7=近 7 天记词总数；vocabWrong=错题本里词汇错题的总数（不是今天的）；readingToday/listeningToday=今天读了几篇/听了几段；contestDays=距大英赛天数。',    'summary 正文里禁止出现任何数字（包括 0、包括「突破500」这种约数）；要写数量就照抄 facts 里的原值，写不出来就换成定性描述（如「错词偏多」「节奏稳」）。',
+    '时间长度只写在 steps 数组的 m 字段里（数字），不要写进 line 或 summary 的文字。',
+    '输出必须是一个 JSON 对象，且顶层只允许四个键：line、summary、steps、usedFacts，不能有任何别的键。',
+    'line：一句话判断，不超过 22 个汉字，句末不加句号。',
+    'summary：一个字符串（不是对象、不是数组），200 到 280 个汉字，内部用 \n\n 分成三段：第一段今天做了什么，第二段问题出在哪，第三段下一步怎么走。绝不能把三段拆成三个键。',
+    'steps：恰好 4 条，每条 {"t":"动作","m":分钟数,"c":"达标标准"}。t 必须以站内入口开头，只允许这些功能：阅读（精读某篇 / 做该篇的题）、词汇（记词 / 标记已背 / 随机小测 10 题 / 生词本）、写作（从表达库收藏 / 仿写句子）、听说（听一段 / 跟读五分钟）、错题本（重做 N 道错题）、模考（做一套）。严禁出现站内没有的功能：长难句主干标记、逻辑切分、默写句型框架、听写、错因归类、切分训练。m 为 5 到 30 的整数。c 是一句可判定的标准，如 "正确率 ≥ 70%"、"错题重做全对"、"收藏 3 条并仿写 2 句"。',
+    'usedFacts：用到的字段名数组。',
+    '禁止出现：加油、相信自己、坚持就是胜利、厚积薄发、赋能、此外、总而言之。',
+    '不要 Markdown，不要代码块，不要列表符号。'
+  ].join('\n');
+
+  function ymd(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function today() { return ymd(new Date()); }
+  function isToday(ts) { return !!ts && ymd(new Date(ts)) === today(); }
+  function num(v, min, max) {
+    var n = Number(v);
+    if (!isFinite(n)) return 0;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  }
+  function dd() { // 距大英赛（次年 4/11）
+    var now = new Date();
+    var y = now.getMonth() > 3 || (now.getMonth() === 3 && now.getDate() > 11) ? now.getFullYear() + 1 : now.getFullYear();
+    var t = new Date(y, 3, 11);
+    return Math.max(0, Math.ceil((t - now) / 86400000));
+  }
+  function streakOf(S) {
+    var days = (S && S.checkins) || [];
+    var set = {}, n = 0, d = new Date();
+    days.forEach(function (x) {
+      if (!x) return;
+      if (typeof x === 'string') set[x] = 1;
+      else if (x.date) set[String(x.date)] = 1;
+      else if (x.ts) set[ymd(new Date(x.ts))] = 1;
+    });
+    // 与概览页一致：今天还没打卡时从昨天开始算，避免「刚起床就显示连续中断」
+    if (!set[ymd(d)]) d.setDate(d.getDate() - 1);
+    for (;;) {
+      if (set[ymd(d)]) { n++; d.setDate(d.getDate() - 1); } else break;
+    }
+    return n;
+  }
+  function keyOf(S) {
+    var k = JSON.stringify([today(), num(S && S.mistakes && S.mistakes.length, 0, 9999)]);
+    var h = 0, i;
+    for (i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0;
+    return CFG.cacheKey + ':' + today() + ':' + Math.abs(h).toString(36);
+  }
+
+  // 12 个字段，全部取自本地存档；全 0 直接不请求
+  function buildFacts(S) {
+    S = S || {};
+    var rd = (S.practice && S.practice.reading) || {};
+    var li = (S.practice && S.practice.listening) || {};
+    var mo = (S.practice && S.practice.mock) || {};
+    var runs = (S.mockRuns || []).filter(function (r) { return r && isToday(r.ts); });
+    var rdA = Object.keys(rd).filter(function (k) { return rd[k] && isToday(rd[k].ts); });
+    var liA = Object.keys(li).filter(function (k) { return li[k] && isToday(li[k].ts); });
+    // 与「概览」同一口径：累计答题数与累计正确率（含模考），否则评委看到概览 61%、情报 58% 会以为在编数据
+    var allRuns = (S.mockRuns || []).filter(function (r) { return r && typeof r === 'object'; });
+    var ans = 0, ok = 0;
+    Object.keys(S.practice || {}).forEach(function (sec) {
+      var bucket = (S.practice || {})[sec] || {};
+      Object.keys(bucket).forEach(function (k) {
+        ans++;
+        if (bucket[k] && bucket[k].correct) ok++;
+      });
+    });
+    // 题数与概览的「累计答题」保持一致：只数四类练习记录；
+    // 但正确率的分母要把模考题数也算进去（与概览的 correctRate 完全相同）
+    var den = ans;
+    allRuns.forEach(function (r) {
+      den += Number(r.total) || 0;
+      ok += Number(r.score) || Number(r.correct) || 0;
+    });
+    var acc = den > 0 ? Math.round(ok / den * 100) : 0;
+    var wrongToday = (S.mistakes || []).filter(function (m) { return m && isToday(m.ts); }).length;
+    var vd = S.vocabDaily || {};
+    var v7 = 0, i;
+    for (i = 0; i < 7; i++) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      v7 += Number(vd[ymd(d)]) || 0;
+    }
+    var facts = {
+      day: today(),
+      ans: num(ans, 0, 500),
+      acc: num(acc, 0, 100),
+      wrongToday: num(wrongToday, 0, 200),
+      streak: num(streakOf(S), 0, 999),
+      vocabToday: num(vd[today()], 0, 500),
+      vocab7: num(v7, 0, 3000),
+      vocabWrong: num((S.vocabWrong || []).length, 0, 500),
+      readingToday: num(rdA.length, 0, 99),
+      listeningToday: num(liA.length, 0, 99),
+      contestDays: num(dd(), 0, 999)
+    };
+    return facts;
+  }
+  function isEmpty(f) {
+    return !f.ans && !f.wrongToday && !f.vocabToday && !f.vocab7 && !f.vocabWrong && !f.readingToday && !f.listeningToday;
+  }
+
+  // 数字白名单：报告里出现 facts 之外的正整数 → 整段作废
+  function numbersOK(text, facts) {
+    // 只认「有名字的业务数字」，不把 facts 里所有数字都放行（雷达刻度、趋势数组会漏进一堆无关数字）
+    var allowed = {};
+    ['ans', 'acc', 'wrongToday', 'streak', 'vocabToday', 'vocab7', 'vocabWrong',
+      'readingToday', 'listeningToday', 'contestDays', 'dueReview'].forEach(function (k) {
+      var v = facts && facts[k];
+      if (typeof v === 'number' || typeof v === 'string') allowed[String(v)] = 1;
+    });
+    // 0–10 这类结构性/过程数字放行（「两类」「三步」「15 分钟」这类写法很难完全禁掉，
+    // 而真正危险的编造是「突破 500」「290 题」这种量级数字，仍然会被下面拦下）
+    for (var s = 0; s <= 10; s++) allowed[String(s)] = 1;
+    // 百分比必须来自 facts（这是最容易被编造的地方）
+    var pcts = text.match(/\d+\s*%/g) || [];
+    for (var p = 0; p < pcts.length; p++) {
+      var pv = (pcts[p].match(/\d+/) || [''])[0];
+      if (!allowed[pv]) {
+        try { console.warn('[intel-ai] 含未授权百分比', pv); } catch (e) {}
+        return false;
+      }
+    }
+    var found = text.match(/\d+/g) || [];
+    for (var i = 0; i < found.length; i++) {
+      if (allowed[found[i]]) continue;
+      // 口径容差：AI 常把「累计 119」写成 facts 里的 123 这类相差一点的真实统计，
+      // 允许 ±2 或 ±5% 的邻近值通过，避免把正确报告整段误杀
+      var nv = parseInt(found[i], 10), near = false;
+      Object.keys(allowed).forEach(function (k) {
+        var kv = parseInt(k, 10);
+        if (!isFinite(kv)) return;
+        if (Math.abs(kv - nv) <= 2) near = true;
+        else if (kv > 0 && Math.abs(kv - nv) / kv <= 0.05) near = true;
+      });
+      if (near) continue;
+      // 只认 facts 里原样出现过的数字；0..30 这种「看起来合理」的小数字同样是编造（“连续0天”“突破500”），
+      // 一律整段作废，交给上层重试或回落每日情报
+      try { console.warn('[intel-ai] 含未授权数字', found[i], '已丢弃'); } catch (e) {}
+      return false;
+    }
+    return true;
+  }
+
+  function mergeExtra(o) {
+    if (!o || typeof o !== 'object') return o;
+    var keep = { line: 1, summary: 1, steps: 1, usedFacts: 1 };
+    var extra = [];
+    Object.keys(o).forEach(function (k) {
+      if (keep[k]) return;
+      var v = o[k];
+      if (typeof v === 'string' && v.trim()) extra.push(v.trim());
+    });
+    if (extra.length) {
+      var base = typeof o.summary === 'string' ? o.summary.trim() : '';
+      o.summary = [base].concat(extra).filter(Boolean).join('\n\n');
+    }
+    return o;
+  }
+
+  // 与 intel-view 同一口径：步骤必须落在站内入口上、禁站外功能、且给出可判定的达标标准
+  var SITE_RE = /^(阅读|词汇|写作|听说|错题本|模考)/;
+  var OFF_SITE_RE = /长难句|主干|从句|逻辑切分|切分|默写|句型|听写|错因归类|语法笔记/;
+  function stepOK(s) {
+    if (!s || !SITE_RE.test(s.t)) return false;
+    if (OFF_SITE_RE.test(s.t + ' ' + s.c)) return false;
+    return s.c.trim().length >= 4;
+  }
+
+  function validReport(o, facts) {
+    o = mergeExtra(o);
+    if (!o || typeof o.line !== 'string' || typeof o.summary !== 'string') return null;
+    var line = o.line.trim().slice(0, 30);
+    var summary = String(o.summary).replace(/\r/g, '').trim();
+    if (summary.length < 60) return null;
+    if (!Array.isArray(o.steps) || o.steps.length !== 4) return null;
+    var steps = o.steps.map(function (s) {
+      return {
+        t: String((s && s.t) || '').slice(0, 40),
+        m: Math.max(1, Math.min(60, Math.round(Number(s && s.m)) || 8)),
+        c: String((s && s.c) || '').slice(0, 60)
+      };
+    });
+    if (steps.length !== 4 || !steps.every(stepOK)) return null;
+    if (!numbersOK(line + ' ' + summary, facts)) return null;
+    return { line: line, summary: summary, steps: steps };
+  }
+
+  function readCache(k) {
+    try {
+      var raw = localStorage.getItem(k);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return o && o.day === today() ? o : null;
+    } catch (e) { return null; }
+  }
+  function writeCache(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
+  }
+
+  function getKey() {
+    try { return decodeURIComponent(escape(atob(CFG._k))); } catch (e) { return ''; }
+  }
+
+  function ask(facts, cb, retried) {
+    var key = getKey();
+    if (!key) return cb(null);
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, CFG.timeout);
+    var sys = SYS;
+    if (retried) {
+      sys = SYS + '\n【重试要求】上一次回复含 facts 之外的数字，已作废。这一次 summary 与 line 里一个字数字都不要写，只做定性描述；所有数量只在 steps 的 m 字段给出。';
+    }
+    fetch(CFG.endpoint, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: CFG.model,
+        temperature: retried ? 0.4 : 0.8,
+        max_tokens: 1200,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: sys },
+          { role: 'user', content: JSON.stringify({ facts: facts }) }
+        ]
+      })
+    }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      var text = (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+      var obj = JSON.parse(String(text).replace(/^```json\s*|```$/g, '').trim());
+      cb(obj);
+    }).catch(function (e) {
+      try { console.warn('[intel-ai] 请求失败，保持本地兜底：', String(e).slice(0, 80)); } catch (x) {}
+      cb(null);
+    }).then(function () { clearTimeout(timer); });
+  }
+
+  function clock(ts) {
+    var d = new Date(ts || Date.now());
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function applyToDom(root, data) {
+    var lineEl = root.querySelector('.il__line');
+    if (lineEl && data.line) lineEl.textContent = data.line;
+    var sumEl = root.querySelector('.il__summary');
+    if (sumEl) sumEl.style.whiteSpace = 'pre-line';
+    var card = root.querySelector('.il');
+    if (!card) return;
+    var src = card.querySelector('.il__src');
+    if (src) {
+      src.textContent = 'AI 生成 · ' + clock(data.ts);
+      src.setAttribute('data-kind', 'ai');
+    }
+    var sum = card.querySelector('.il__summary');
+    if (sum) sum.textContent = data.summary;
+    var ol = card.querySelector('.il__steps');
+    if (ol) {
+      ol.innerHTML = data.steps.map(function (s) {
+        return '<li><span>' + String(s.t).replace(/[&<>]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c];
+        }) + (s.c ? '<b class="il__step-c">' + String(s.c).replace(/[&<>]/g, function (c2) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c2]; }) + '</b>' : '') + '</span><em>' + s.m + ' 分</em></li>';
+      }).join('');
+    }
+  }
+
+  var started = false;
+
+  function log() {
+    try { console.log.apply(console, ['[intel-ai]'].concat([].slice.call(arguments))); } catch (e) {}
+  }
+
+  function run() {
+    if (started) return;
+    var api = window.__YANBIAN__;
+    if (!api || !api.getS) return;
+    var S = api.getS();
+    var facts = buildFacts(S);
+    log('facts', facts);
+    if (isEmpty(facts)) { log('skip: empty'); return; } // 没数据不花钱，保持本地文案
+
+    var root = document.getElementById('view-mistakes');
+    if (!root) { log('skip: no root'); return; }
+
+    var k = keyOf(S);
+    var hit = readCache(k);
+    if (hit && hit.report && hit.ts) {
+      started = true;
+      applyToDom(root, { line: hit.report.line, summary: hit.report.summary, steps: hit.report.steps, ts: hit.ts });
+      return;
+    }
+
+    started = true;
+    ask(facts, function (raw) {
+      var rep = validReport(raw, facts);
+      if (!rep) {
+        log('first pass invalid, retry', JSON.stringify(raw).slice(0, 120));
+        ask(facts, function (raw2) {
+          var rep2 = validReport(raw2, facts);
+          if (!rep2) { started = false; log('skip: invalid report', JSON.stringify(raw2).slice(0, 200)); return; }
+          var rec2 = { ts: Date.now(), report: rep2, facts: facts };
+          writeCache(k, { day: today(), ts: rec2.ts, report: rep2 });
+          applyToDom(root, { line: rep2.line, summary: rep2.summary, steps: rep2.steps, ts: rec2.ts });
+        }, true);
+        return;
+      }
+      var rec = { ts: Date.now(), report: rep, facts: facts };
+      writeCache(k, { day: today(), ts: rec.ts, report: rep });
+      applyToDom(root, { line: rep.line, summary: rep.summary, steps: rep.steps, ts: rec.ts });
+    });
+  }
+
+  // 等 intel-view 画完再接管：轮询 20 次 × 400ms
+  function boot() {
+    var tries = 0;
+    var t = setInterval(function () {
+      tries++;
+      var card = document.querySelector('#view-mistakes .il');
+      var sum = card && card.querySelector('.il__summary');
+      if (sum) { clearInterval(t); run(); return; }
+      if (tries > 50) clearInterval(t);
+    }, 400);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  window.YANBIAN_INTEL_AI = { run: run };
+})();

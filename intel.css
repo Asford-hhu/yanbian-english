@@ -1,0 +1,240 @@
+/* 错题情报卡：折叠 180px / 展开 340–460px，不引第三方库 */
+.il {
+  display: block;
+  margin-bottom: var(--sp-4);
+  padding: 12px 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.il__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.il__title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.il__lab {
+  font-family: var(--font-display);
+  font-size: .68rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.il__src {
+  font-family: var(--font-serif);
+  font-size: .68rem;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.il__src[data-kind="ai"] { color: #7ff0c4; }
+.il__src[data-kind="local"] { color: rgba(232, 240, 255, .45); }
+
+.il__axis {
+  font-size: .64rem;
+  color: var(--ink-faint, var(--ink-soft));
+  white-space: nowrap;
+}
+
+.il__line {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: .92rem;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.il__brief {
+  display: grid;
+  grid-template-columns: 1fr 104px;
+  grid-template-areas: "line mini" "more mini";
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.il__brief .il__line { grid-area: line; }
+.il__brief .il__mini { grid-area: mini; align-self: center; }
+.il__brief .il__more { grid-area: more; justify-self: start; }
+
+.il__mini { width: 104px; }
+
+.il-radar--mini { width: 104px; height: auto; display: block; }
+.il-radar--big { width: 236px; height: auto; display: block; }
+
+.il-radar__ring { fill: none; stroke: var(--rule); stroke-width: 1; }
+.il-radar__spoke { stroke: var(--rule); stroke-width: 1; }
+.il-radar__area { fill: rgba(139, 92, 246, .40); stroke: var(--accent); stroke-width: 1.6; }
+.il-radar__dot { fill: var(--accent); }
+.il-radar__lab { fill: var(--ink-soft); stroke: none; font-size: 10px; font-family: var(--font-serif); }
+
+.il__more {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font-family: var(--font-serif);
+  font-size: .74rem;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.il__more:hover { text-decoration: underline; }
+
+.il:not(.is-open) { min-height: 168px; }
+
+.il.is-open { padding-bottom: 10px; }
+
+.il.is-open .il__line { margin-bottom: 8px; }
+
+.il__grid {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  gap: 12px 18px;
+  align-items: start;
+}
+
+.il__radar { display: flex; justify-content: center; }
+
+.il__right { min-width: 0; }
+
+.il__summary {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: .78rem;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  white-space: pre-line;
+}
+
+.il__steps {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.il__steps li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-family: var(--font-serif);
+  font-size: .76rem;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.il__steps li em {
+  font-style: normal;
+  font-size: .68rem;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.il__decay {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+}
+
+.il__decay-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: .68rem;
+  color: var(--ink-soft);
+  margin-bottom: 2px;
+}
+
+.il__decay-svg {
+  display: block;
+  width: 100%;
+  height: 96px;
+}
+
+.il-decay__base { stroke: var(--rule); stroke-width: 1; }
+.il-decay__keep { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.il-decay__review { fill: none; stroke: var(--ink-soft); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.il__decay-svg circle { fill: var(--accent); }
+
+.il__legend {
+  display: flex;
+  gap: 14px;
+  font-size: .64rem;
+  color: var(--ink-soft);
+}
+
+.il__legend span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--accent);
+}
+
+.il__legend .is-dash::before {
+  border-top: 2px dashed var(--ink-soft);
+}
+
+.il__short {
+  margin: 6px 0 0;
+  font-size: .72rem;
+  color: rgba(232, 240, 255, .38);
+}
+
+.il__note,
+.il__hint {
+  margin: 4px 0 0;
+  font-size: .64rem;
+  line-height: 1.5;
+  color: var(--ink-faint, var(--ink-soft));
+}
+
+.il__hint {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--rule);
+  font-size: .72rem;
+}
+
+@media (max-width: 640px) {
+  .il__grid { grid-template-columns: minmax(0, 1fr); }
+  .il__radar { justify-content: flex-start; }
+  .il-radar--big { width: 236px; }
+  .il__brief { grid-template-columns: 1fr 96px; }
+  .il__mini { width: 96px; }
+  .il-radar--mini { width: 96px; }
+}
+
+.il-radar__val{font-size:10px;font-weight:400;opacity:.68;letter-spacing:.2px;font-family:var(--font-serif)}
+
+/* 雷达定稿（唯一口径，覆盖前面所有重复声明） */
+.il__radar .il-radar--big { width: 236px !important; height: 236px !important; flex: 0 0 236px; }
+.il-radar__val {
+  font-family: var(--font-serif);
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: .2px;
+  opacity: .9;
+  fill: rgba(255,255,255,.9);
+  paint-order: stroke;
+}
+.il-radar__label { font-weight: 400; }
+.il__steps li .il__step-c{display:block;font-size:11px;font-weight:400;font-style:normal;opacity:.62;margin-top:2px;letter-spacing:.2px}

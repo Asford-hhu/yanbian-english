@@ -11,11 +11,16 @@ const RANK = { center: 0, main: 1, branch: 2 };
 const SUFFIX = /(ation|ment|ance|ence|ing|ion|ive|ous|ity|er|or|ed|es|ly|al|s)$/i;
 
 let canvas = null, stage = null, renderer = null, scene = null, camera = null, controls = null;
-let timer = null, resizeObs = null, rafId = 0, mounted = false, ready = false;
+let timer = null, resizeObs = null, ioObs = null, visHandler = null, rafId = 0, mounted = false, ready = false;
 let nodes = [], edges = [], nodeObjs = [], labelOrder = [], keptRects = [];
 let pulseSprites = [], ringSprites = [], stars = null, lineMesh = null, leafMesh = null;
 let stemPolys = [], stemLens = [], stemTotal = 0;
 let selected = 0, hovered = -1, downX = 0, downY = 0, resumeAt = 0, elapsed = 0, seed = 20261125;
+let userPaused = false, onScreen = true, lastRender = 0, lastInput = 0, prevTs = 0;
+let dragging = false, lastHoverAt = 0, lastDrag = 0, frameNo = 0;
+let cssW = 0, cssH = 0, curScale = 1;
+const IDLE_AFTER = 1100, IDLE_GAP = 1000 / 30 - 2, DPR_CAP = 1.5, PIXEL_BUDGET = 1.7e6;
+const INTERACT_SCALE = 0.75, INTERACT_LINGER = 500;
 let centerWord = null, all = [], byWord = new Map(), byStem = new Map();
 let disposables = [];
 const _p = new THREE.Vector2();
@@ -242,7 +247,7 @@ function buildScene() {
   scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x04060d, 0.085);
   if (!camera) camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(0.5, 1.3, 4.5); camera.lookAt(0, -0.12, 0);
+  camera.position.set(0, 1.28, 5.05); camera.lookAt(0, -0.04, 0);
 
   const texCyan = radialTexture('150,246,255', 1.0);
   const texGold = radialTexture('255,216,130', 1.0);
@@ -408,18 +413,28 @@ function pickAt(clientX, clientY) {
 function pick(ev) { return pickAt(ev.clientX, ev.clientY); }
 /* 只读命中查询：供 hero-deck 判断「点节点看释义」还是「点空白开全屏」 */
 function hitTest(clientX, clientY) { return pickAt(clientX, clientY) >= 0; }
-function onDown(ev) { downX = ev.clientX; downY = ev.clientY; controls.autoRotate = false; resumeAt = 0; }
+function onDown(ev) { downX = ev.clientX; downY = ev.clientY; dragging = true; lastDrag = performance.now(); lastInput = lastDrag; controls.autoRotate = false; resumeAt = 0; }
 function onUp(ev) {
+  lastInput = performance.now();
+  dragging = false;
+  lastDrag = lastInput;
   const moved = Math.hypot(ev.clientX - downX, ev.clientY - downY) > 5;
   resumeAt = performance.now() + 4000;
   if (moved) return;
   const i = pick(ev); if (i >= 0) showDetail(i);
 }
 function onMove(ev) {
+  const now = performance.now();
+  lastInput = now;
+  // 拖拽旋转时不做事先拾取，避免转动时每条 pointermove 都做 raycast
+  if (dragging) { canvas.style.cursor = 'grabbing'; return; }
+  if (now - lastHoverAt < 70) return;
+  lastHoverAt = now;
   hovered = pick(ev);
   canvas.style.cursor = hovered >= 0 ? 'pointer' : 'grab';
 }
-function onLeave() { hovered = -1; resumeAt = performance.now() + 4000; }
+function onLeave() { lastInput = performance.now(); hovered = -1; resumeAt = performance.now() + 4000; }
+function onWheel() { lastInput = performance.now(); lastDrag = lastInput; }
 
 /* -------------------------------------------------------------- 标签防叠 */
 function layoutLabels() {
@@ -452,11 +467,55 @@ function layoutLabels() {
 }
 
 /* ------------------------------------------------------------------ 循环 */
-function frame() {
-  if (!mounted) return;
+/* 像素预算：卡片/全屏统一限制绘制分辨率，DPR 最高 1.5。
+   1320×700 全屏时约 1.7MP，避免 2× DPR 下 4MP 级的填充开销。
+   交互（拖拽/缩放）期间再按 scale 降采样，松手后恢复清晰度。 */
+function fitRenderer(w, h, scale) {
+  if (!renderer || !w || !h) return;
+  cssW = w; cssH = h;
+  const s = scale || 1;
+  const budget = Math.sqrt(PIXEL_BUDGET / (w * h));
+  const ratio = Math.max(0.7, Math.min(window.devicePixelRatio || 1, DPR_CAP, budget) * s);
+  curScale = s;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+}
+
+function canRun() {
+  return !!(mounted && ready && !userPaused && onScreen && stage && !stage.hidden && !document.hidden);
+}
+function kick() {
+  if (!canRun() || rafId) return;
+  prevTs = 0; lastRender = 0;
+  rafId = requestAnimationFrame(frame);
+}
+function halt() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+}
+function syncLoop() { if (canRun()) kick(); else halt(); }
+
+function frame(now) {
+  rafId = 0;
+  if (!mounted || !ready) return;
+  if (!canRun()) return;
+  const active = now - lastInput < IDLE_AFTER;
+  // 空闲时 30fps，指针交互后 1.1s 内恢复满帧，转动不降级
+  if (!active && now - lastRender < IDLE_GAP) { rafId = requestAnimationFrame(frame); return; }
+  lastRender = now;
+  frameNo++;
+  const moving = dragging || now - lastDrag < INTERACT_LINGER;
+  const wantScale = moving ? INTERACT_SCALE : 1;
+  if (cssW && wantScale !== curScale) fitRenderer(cssW, cssH, wantScale);
+  if (controls && prevTs) {
+    // OrbitControls 的 autoRotate 按调用次数累计，用实际帧间隔补偿，保持角速度恒定
+    const ms = Math.max(6, Math.min(80, now - prevTs));
+    controls.autoRotateSpeed = Math.max(0.1, Math.min(1.1, 0.28 * ms / 16.667));
+  }
+  prevTs = now;
+
   timer.update();
   const dt = Math.min(0.05, timer.getDelta());
-  if (!stage.hidden) elapsed += dt;
+  elapsed += dt;
 
   const CYCLE = 5.2, t = (elapsed % CYCLE) / CYCLE;
   const travel = Math.min(1, t / 0.82), head = alongStem(travel);
@@ -470,7 +529,8 @@ function frame() {
     s.scale.set(sc, sc, 1); s.material.opacity = (0.46 - k * 0.1) * fade;
   });
 
-  nodeObjs.forEach((o, i) => {
+  // 拖拽旋转时暂停呼吸/辉光的逐帧写入，把 CPU 让给相机与渲染
+  if (!dragging) nodeObjs.forEach((o, i) => {
     const n = o.data;
     const near = Math.max(0, 1 - n.pos.distanceTo(head) / (n.kind === 'branch' ? 1.15 : 1.5));
     const lit = Math.pow(near, 2) * fade;
@@ -494,7 +554,8 @@ function frame() {
   stars.rotation.y = elapsed * 0.012;
   if (resumeAt && performance.now() >= resumeAt) { controls.autoRotate = true; resumeAt = 0; }
   controls.update();
-  if (!stage.hidden) { layoutLabels(); renderer.render(scene, camera); }
+  if (!dragging || (frameNo & 1) === 0) layoutLabels();
+  renderer.render(scene, camera);
   rafId = requestAnimationFrame(frame);
 }
 
@@ -513,6 +574,14 @@ function setTab(tab) {
   if (detail) detail.hidden = !graph;
   if (!graph) { controls && (controls.autoRotate = false); resumeAt = 0; }
   else if (controls) resumeAt = performance.now() + 400;
+  syncLoop();
+}
+
+/* 面板/浮层打开时可暂停整条渲染循环（隐藏页面上看不到图谱） */
+function setPaused(paused) {
+  userPaused = !!paused;
+  if (!userPaused) lastInput = performance.now();
+  syncLoop();
 }
 
 function mount(hostEl) {
@@ -522,15 +591,17 @@ function mount(hostEl) {
   canvas = document.createElement('canvas');
   stage.appendChild(canvas);
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    // 高 DPI 下 1.5× 渲染分辨率已有抗锯齿效果，再叠 MSAA 只会增加填充开销
+    const dpr = window.devicePixelRatio || 1;
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: dpr < 1.35, alpha: true, powerPreference: 'high-performance' });
   } catch (_) { canvas.remove(); canvas = null; return false; }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
 
   camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(0.5, 1.3, 4.5); camera.lookAt(0, -0.12, 0);
+  camera.position.set(0, 1.28, 5.05); camera.lookAt(0, -0.04, 0);
   controls = new OrbitControls(camera, canvas);
   controls.enablePan = false; controls.enableZoom = true;
   controls.enableDamping = true; controls.dampingFactor = 0.08;
@@ -538,12 +609,13 @@ function mount(hostEl) {
   controls.minDistance = 3.6; controls.maxDistance = 13;
   controls.minPolarAngle = Math.PI * 0.2; controls.maxPolarAngle = Math.PI * 0.76;
   controls.autoRotate = true; controls.autoRotateSpeed = 0.28;
-  controls.target.set(0, -0.12, 0);
+  controls.target.set(0, -0.04, 0);
 
   canvas.addEventListener('pointerdown', onDown);
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointermove', onMove);
   canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('wheel', onWheel, { passive: true });
 
   // 词库可能晚到：轮询最多 8 秒
   const tryBuild = () => {
@@ -563,17 +635,25 @@ function mount(hostEl) {
     }
     buildScene();
     const w = stage.clientWidth, h = stage.clientHeight;
-    if (w && h) { camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h, false); }
+    if (w && h) { camera.aspect = w / h; camera.updateProjectionMatrix(); fitRenderer(w, h); }
     resizeObs = new ResizeObserver(() => {
       const cw = stage.clientWidth, ch = stage.clientHeight;
       if (!cw || !ch) return;
-      camera.aspect = cw / ch; camera.updateProjectionMatrix(); renderer.setSize(cw, ch, false);
+      camera.aspect = cw / ch; camera.updateProjectionMatrix(); fitRenderer(cw, ch, curScale);
     });
     resizeObs.observe(stage);
+    ioObs = new IntersectionObserver(entries => {
+      for (const en of entries) { if (en.target === stage) { onScreen = en.isIntersecting; break; } }
+      syncLoop();
+    }, { rootMargin: '80px' });
+    ioObs.observe(stage);
+    visHandler = syncLoop;
+    document.addEventListener('visibilitychange', visHandler);
     timer = new THREE.Timer(); timer.connect(document);
     const loading = stage.querySelector('.wg-loading'); if (loading) loading.remove();
     ready = true;
-    rafId = requestAnimationFrame(frame);
+    lastInput = performance.now();
+    kick();
   };
   mounted = true;
   tryBuild();
@@ -595,20 +675,25 @@ function refresh() {
 function unmount() {
   if (!mounted) return;
   mounted = false; ready = false;
-  cancelAnimationFrame(rafId);
+  halt();
   if (timer) { timer.disconnect && timer.disconnect(); timer = null; }
   if (resizeObs) { resizeObs.disconnect(); resizeObs = null; }
+  if (ioObs) { ioObs.disconnect(); ioObs = null; }
+  if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
   canvas && canvas.removeEventListener('pointerdown', onDown);
   canvas && canvas.removeEventListener('pointerup', onUp);
   canvas && canvas.removeEventListener('pointermove', onMove);
   canvas && canvas.removeEventListener('pointerleave', onLeave);
+  canvas && canvas.removeEventListener('wheel', onWheel);
   if (controls) { controls.dispose(); controls = null; }
   clearScene();
   if (renderer) { renderer.dispose(); renderer = null; }
   if (canvas) { canvas.remove(); canvas = null; }
   stage = null; scene = null; camera = null;
+  userPaused = false; onScreen = true; lastRender = 0; lastInput = 0; prevTs = 0;
+  dragging = false; lastDrag = 0; frameNo = 0; cssW = cssH = 0; curScale = 1;
 }
 
 function isReady() { return ready; }
 
-window.YANBIAN_HERO_GRAPH = { mount, setTab, refresh, unmount, isReady, hitTest };
+window.YANBIAN_HERO_GRAPH = { mount, setTab, setPaused, refresh, unmount, isReady, hitTest };

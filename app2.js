@@ -10,25 +10,30 @@
   const R = window.__YANBIAN__.RENDERERS;
   const getS = () => window.__YANBIAN__.getS();
   const save = () => window.__YANBIAN__.save();
+  const reviewAct = k => { const f = window.__YANBIAN__ && window.__YANBIAN__.reviewAct; if (f) f(k); };
 
   /* ---------- 词汇：四六级词库（音标/英美音/词形/短语 + 随机刷新 + 已记背次数） ---------- */
   // 合并完整四六级词库 + 旧1500词库，按单词去重（已移除精讲模块）
-  const VOCAB_ALL = (function buildVocab() {
+  // 词库 3.2MB 由 lazy-data.js 在启动后预取到达时回填（__ybOnData），避免阻塞首屏
+  const VOCAB_ALL = [];
+  let VOCAB_LEVEL_COUNT = {};
+  function rebuildVocab() {
+    if (VOCAB_ALL.length) return;
     const seen = new Set();
-    const merged = [];
     const push = (v) => {
       const k = String(v.word || '').toLowerCase();
       if (!k || seen.has(k)) return;
-      seen.add(k); merged.push(v);
+      seen.add(k); VOCAB_ALL.push(v);
     };
     (window.YANBIAN_CET_VOCAB || []).forEach(v => push(v));
     (window.YANBIAN_VOCAB_1500 || []).forEach(v => push(v));
-    return merged;
-  })();
-  // 供 vocab-quiz.js 复用词库
+    // 各难度词条数：筛选 chip 的计数只算一次
+    VOCAB_LEVEL_COUNT = VOCAB_ALL.reduce((m, v) => { const k = v.level; if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+  }
+  rebuildVocab();
+  window.__ybOnData = (view) => { if (view === 'vocab') rebuildVocab(); };
+  // 供 vocab-quiz.js / dict-pop.js 复用词库（数组原地填充，引用保持有效）
   window.__YANBIAN__.VOCAB_ALL = VOCAB_ALL;
-  // 预计算各难度词条数：筛选 chip 的计数原本每次 render 都要全表扫描两次，这里只算一次
-  const VOCAB_LEVEL_COUNT = VOCAB_ALL.reduce((m, v) => { const k = v.level; if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
   // Fisher-Yates 洗牌：每次进入词汇模块换一批顺序，方便日积月累不同的词
   const shuffleWords = (arr) => {
     const a = arr.slice();
@@ -64,6 +69,25 @@
         return true;
       });
       if (filter === 'marked') list = list.slice().sort((a, b) => markedTimes(b.word) - markedTimes(a.word));
+      /* 生词本里可能有站内词库没有的词（阅读查词收录），它们不在 pool 里，需要补进来 */
+      if (filter === 'saved') {
+        const known = {};
+        VOCAB_ALL.forEach(v => { known[String(v.word).toLowerCase()] = 1; });
+        const extra = (S.vocabSaved || [])
+          .filter(w => !known[String(w).toLowerCase()])
+          .filter(w => !q || String(w).toLowerCase().includes(q))
+          .map(w => {
+            const meta = (S.vocabExtra && S.vocabExtra[w]) || {};
+            return {
+              word: w,
+              meaning: meta.zh || '（阅读查词收录，暂无中文释义）',
+              phonetic: meta.phonetic || '',
+              level: '',
+              isExtra: true
+            };
+          });
+        list = list.concat(extra);
+      }
       return list;
     };
 
@@ -154,8 +178,9 @@
     root.__vbClick = function (e) {
       const t = e.target;
       if (!t || !t.closest) return;
+      /* 小测记录页复用 #view-vocab，它的筛选 chip 带 data-vq-filter，交给 vocab-quiz.js 处理 */
       const chip = t.closest('.filter-chip');
-      if (chip) { clearTimeout(searchTimer); filter = chip.dataset.fav; query = ''; shown = PAGE; render(); return; }
+      if (chip && !chip.dataset.vqFilter) { clearTimeout(searchTimer); filter = chip.dataset.fav; query = ''; shown = PAGE; render(); return; }
       if (t.closest('#vocab-shuffle')) { clearTimeout(searchTimer); pool = shuffleWords(VOCAB_ALL); shown = PAGE; render(); toast('已换一批新单词'); return; }
       if (t.closest('#vocab-more')) { clearTimeout(searchTimer); shown = Math.min(shown + PAGE, MAX_SHOWN); render(); return; }
       const sp = t.closest('[data-speak]');
@@ -170,6 +195,8 @@
         if (!S.vocabDaily || typeof S.vocabDaily !== 'object' || Array.isArray(S.vocabDaily)) S.vocabDaily = {};
         const dk = new Date().toISOString().slice(0, 10);
         S.vocabDaily[dk] = (S.vocabDaily[dk] || 0) + 1;
+        if (!S.vocabLast || typeof S.vocabLast !== 'object') S.vocabLast = {};
+        S.vocabLast[w] = Date.now();
         save(); toast(`「${w}」已记背 ${S.vocabMarked[w]} 次`);
         // 不抢搜索框焦点，即时恢复当前浏览位置（避免 smooth 滚动造成页面滑动）
         const y = window.scrollY; render(); window.scrollTo({ top: y, behavior: 'instant' }); return;
@@ -514,12 +541,20 @@
   R.mistakes = function () {
     const root = $('#view-mistakes');
     const S = getS();
+    // 只有在「全部」页签展示每日情报；分类页签直接让错题列表顶上来，评委一眼看到解析
+    const intel = (mistakeTab === '全部' && window.YANBIAN_INTEL) ? window.YANBIAN_INTEL.render(S) : '';
+    const hydrateIntel = () => {
+      if (intel && window.YANBIAN_INTEL && window.YANBIAN_INTEL.hydrate) window.YANBIAN_INTEL.hydrate(root, S);
+    };
     const all = [...derivedListeningMistakes(S), ...(S.mistakes || [])];
-    const listenCount = all.filter(m => mistakeKind(m) === 'listening').length;
-    const readCount = all.length - listenCount;
+    // 真题模考错题单独成一类（来源以「真题模考」开头），避免和练习错题混算
+    const isMock = m => /^真题模考/.test(m.src || '');
+    const mockCount = all.filter(isMock).length;
+    const listenCount = all.filter(m => mistakeKind(m) === 'listening' && !isMock(m)).length;
+    const readCount = all.filter(m => mistakeKind(m) === 'reading' && !isMock(m)).length;
     const tabs = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:var(--sp-4)">
-        ${[['全部', all.length], ['听说错题', listenCount], ['阅读错题', readCount], ['词汇错题', (S.vocabWrong || []).length]].map(([k, n]) =>
+        ${[['全部', all.length], ['听说错题', listenCount], ['阅读错题', readCount], ['真题错题', mockCount], ['词汇错题', (S.vocabWrong || []).length]].map(([k, n]) =>
           `<button class="filter-chip ${mistakeTab === k ? 'is-active' : ''}" data-mistaketab="${k}">${k} <span style="opacity:.7">${n}</span></button>`
         ).join('')}
       </div>`;
@@ -529,25 +564,29 @@
     if (mistakeTab === '词汇错题') {
       const Q = window.YANBIAN_VOCAB_QUIZ;
       if (Q && Q.renderMistakeTab) { Q.renderMistakeTab(root, tabs, bindTabs); return; }
-      root.innerHTML = tabs + `<div class="empty"><span class="empty__mark">✎</span><p>词汇错题功能即将开放，敬请期待。</p></div>`;
+      root.innerHTML = tabs + intel + `<div class="empty"><span class="empty__mark">✎</span><p>词汇错题功能即将开放，敬请期待。</p></div>`;
       bindTabs();
+      hydrateIntel();
       return;
     }
 
     if (!all.length) {
-      root.innerHTML = tabs + `<div class="empty"><span class="empty__mark">✎</span><p>错题本还是空的。去做几道题，答错的会自动收进来。</p><div style="margin-top:var(--sp-4)"><button class="btn btn--primary" data-go="reading">去阅读练习</button></div></div>`;
+      root.innerHTML = tabs + intel + `<div class="empty"><span class="empty__mark">✎</span><p>错题本还是空的。去做几道题，答错的会自动收进来。</p><div style="margin-top:var(--sp-4)"><button class="btn btn--primary" data-go="reading">去阅读练习</button></div></div>`;
       bindTabs();
+      hydrateIntel();
       $('[data-go]', root)?.addEventListener('click', () => navigate('reading'));
       return;
     }
 
     const shown = mistakeTab === '听说错题'
-      ? all.filter(m => mistakeKind(m) === 'listening')
+      ? all.filter(m => mistakeKind(m) === 'listening' && !isMock(m))
       : mistakeTab === '阅读错题'
-        ? all.filter(m => mistakeKind(m) === 'reading')
-        : all;
+        ? all.filter(m => mistakeKind(m) === 'reading' && !isMock(m))
+        : mistakeTab === '真题错题'
+          ? all.filter(isMock)
+          : all;
     const label = mistakeTab === '全部' ? '共' : mistakeTab + '共';
-    root.innerHTML = tabs + `
+    root.innerHTML = tabs + intel + `
       <div style="font-family:var(--font-serif);color:var(--ink-soft);margin-bottom:var(--sp-4)">${label} <b>${shown.length}</b> 道。点开看解析，考点都是提分线索。重练答对后可移除。</div>
       ${shown.map((m, i) => {
         // 阅读练习旧错题没有 passage：按来源标题反查文章正文补齐；模考错题自带 passage
@@ -578,7 +617,7 @@
         const answerText = m.type === 'matching' ? optLetter(m.answer) : (m.answerText ?? m.opts?.[m.answer] ?? '—');
         return `<div class="card mistake-item" style="margin-bottom:var(--sp-3)">
           <div>
-            <div class="mistake-item__src"><span class="tag ${kind === 'listening' ? 'tag--pine' : ''}" style="margin-right:8px">${kind === 'listening' ? '听说' : '阅读'}</span>${esc(m.src)}</div>
+            <div class="mistake-item__src">${isMock(m) ? '<span class="tag tag--accent" style="margin-right:8px">真题</span>' : ''}<span class="tag ${kind === 'listening' ? 'tag--pine' : ''}" style="margin-right:8px">${kind === 'listening' ? '听说' : '阅读'}</span>${esc(isMock(m) ? String(m.src || '').replace(/^真题模考\s*·\s*/, '') : m.src)}</div>
             <div class="mistake-item__q">${i + 1}. ${esc(m.q)}</div>
             <div class="mistake-item__ans">你选：<i>${esc(chosenText)}</i> · 正确：<b>${esc(answerText)}</b></div>
             ${passageHtml}
@@ -591,6 +630,14 @@
       <div style="text-align:center;margin-top:var(--sp-4)"><button class="btn" id="clearMistakes">清空错题本</button></div>
     `;
     bindTabs();
+    hydrateIntel();
+    $$('details.mistake-passage', root).forEach(d => {
+      let seen = d.open ? 1 : 0;
+      d.addEventListener('toggle', () => {
+        if (d.open && !seen) reviewAct('open');
+        seen = d.open ? 1 : 0;
+      });
+    });
     $$('.remove-mistake', root).forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.id;
       if (id.startsWith('listen:')) {
@@ -599,6 +646,7 @@
       } else {
         S.mistakes = S.mistakes.filter(x => x.id !== id);
       }
+      reviewAct('remove');
       save(); R.mistakes(); toast('已移除');
     }));
     $('#clearMistakes').addEventListener('click', () => {
@@ -609,6 +657,7 @@
           if (S.practice.listening[k] && S.practice.listening[k].correct === false) delete S.practice.listening[k];
         });
       }
+      reviewAct('remove');
       save(); R.mistakes(); toast('错题本已清空');
     });
   };

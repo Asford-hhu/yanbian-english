@@ -14,7 +14,7 @@
   if (!R) return;
 
   const MQ = window.matchMedia('(min-width: 721px)');
-  const VIDEO = 'https://strvid.nyc3.cdn.digitaloceanspaces.com/motionsite/summit-hero-1.mp4';
+  const VIDEO = 'video/hero.mp4';
 
   /* ---------------------------------------------------------------- 模块清单 */
   const MODULES = [
@@ -59,6 +59,7 @@
   /* ------------------------------------------------------------------- 状态 */
   let heroEl = null, indexEl = null, panel = null, dashWrap = null, backBtn = null;
   let graph = null, graphPending = null; // 图谱模块（≥1080px 才动态导入）
+  let graphAttempts = 0, graphRetryTimer = 0, graphFailed = false, wgUserChoice = false;
   /* 全屏导图浮层：只搬运同一个 stage DOM，不重建 WebGL 上下文 */
   let fsEl = null, fsStage = null, fsNote = null, fsOpen = false;
   let fsPlaceholder = null, fsDetailHolder = null, fsDetailNext = null;
@@ -205,27 +206,26 @@
             <b id="vdIxName">今日概览</b><span id="vdIxDesc"></span>
           </p>
         </div>
-        ${graphOn ? `
-        <div class="wg-stage" id="wgStage" aria-label="单词关系图谱">
+        <div class="wg-stage" id="wgStage" aria-label="单词关系图谱"${graphOn ? '' : ' hidden'}>
           <button type="button" class="wg-expand" id="wgExpand" title="全屏查看导图" aria-label="全屏查看导图">⤢ 全屏</button>
           <div class="wg-loading">正在织网…</div>
           <div class="wg-empty" hidden><b>还没有可展示的词</b><span>先去做一轮词汇小测，图谱会自动接上你的错词。</span></div>
         </div>
-        <div class="wg-tools" aria-hidden="false">
+        <div class="wg-tools" aria-hidden="false"${graphOn ? '' : ' hidden'}>
           <span class="wg-key"><i style="background:#7FE8E0"></i>主路</span>
           <span class="wg-key"><i style="background:#3E8FA8"></i>旁支</span>
           <span class="wg-key"><i style="background:#F4BA3B"></i>正在传导</span>
           <span class="wg-spacer"></span>
           <button type="button" class="wg-btn" id="wgShuffle" title="换一个中心词">↻ 换一个</button>
         </div>
-        <div class="wg-detail">
+        <div class="wg-detail"${graphOn ? '' : ' hidden'}>
           <div class="wg-detail__row">
             <span class="wg-detail__w" id="wg-d-word"></span>
             <span class="wg-detail__p" id="wg-d-phon"></span>
             <span class="wg-detail__n" id="wg-d-note"></span>
           </div>
           <div class="wg-detail__m" id="wg-d-mean"></div>
-        </div>` : ''}
+        </div>
       </section>`);
     indexEl = node;
     return node;
@@ -305,6 +305,48 @@
     return node;
   }
 
+  /* 首屏视频只在真正可见时播放：面板/全屏浮层会盖住它，
+     但模糊层仍会为其逐帧重算，暂停可显著降低浏览卡顿。
+     旋转/缩放图谱时卡片毛玻璃同样会跟随视频逐帧重算，交互期间一并暂停。 */
+  let graphHeld = false, heroHoldTimer = 0;
+  function heroVideoEl() { return heroEl && heroEl.querySelector('.vd-hero__video'); }
+  function holdHeroVideo() {
+    const v = heroVideoEl();
+    if (v && !v.paused) v.pause();
+  }
+  function releaseHeroHold() {
+    if (!graphHeld) return;
+    graphHeld = false;
+    clearTimeout(heroHoldTimer);
+    heroHoldTimer = setTimeout(syncHeroVideo, 900);
+  }
+  window.addEventListener('pointerup', releaseHeroHold);
+  window.addEventListener('pointercancel', releaseHeroHold);
+  window.addEventListener('blur', releaseHeroHold);
+  function bindGraphVideoHold(stageEl) {
+    if (!stageEl || stageEl.__ybVideoHold) return;
+    stageEl.__ybVideoHold = true;
+    stageEl.addEventListener('pointerdown', () => {
+      graphHeld = true;
+      clearTimeout(heroHoldTimer);
+      holdHeroVideo();
+    });
+    stageEl.addEventListener('wheel', () => {
+      holdHeroVideo();
+      clearTimeout(heroHoldTimer);
+      heroHoldTimer = setTimeout(syncHeroVideo, 700);
+    }, { passive: true });
+  }
+  function syncHeroVideo() {
+    const v = heroVideoEl();
+    if (!v) return;
+    if (!document.hidden && !panelOpen && !fsOpen && !graphHeld) {
+      if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    } else if (!v.paused) {
+      v.pause();
+    }
+  }
+
   function openPanel(view, trigger) {
     if (!mounted || !MQ.matches || !panel) return;
     if (fsOpen) closeFs();
@@ -327,8 +369,11 @@
     } else {
       const node = document.getElementById('view-' + view);
       if (!node) return;
-      if (!node.childElementCount && R.RENDERERS[view]) {
-        try { R.RENDERERS[view](); } catch (e) { console.warn('[hero-deck] render', view, e); }
+      if (!node.childElementCount) {
+        // 大体积数据包（模考等）未到位时先不渲染，等 loader 补绘
+        if (!(window.__ybLazy && window.__ybLazy(view)) && R.RENDERERS[view]) {
+          try { R.RENDERERS[view](); } catch (e) { console.warn('[hero-deck] render', view, e); }
+        }
       }
       slotNode = document.createComment('vd-slot');
       node.parentNode.insertBefore(slotNode, node);
@@ -337,6 +382,8 @@
     }
 
     panelOpen = true;
+    graph && graph.setPaused && graph.setPaused(true);
+    syncHeroVideo();
     clearTimeout(hideTimer);
     panel.hidden = false;
     panel.setAttribute('aria-hidden', 'false');
@@ -356,6 +403,10 @@
       if (!panelOpen || panelView !== view) return;
       const target = view === 'dashboard' ? dashWrap : document.getElementById('view-' + view);
       if (target && target.childElementCount) return;
+      if (window.__ybLazy && window.__ybLazy(view)) {
+        if (++tries < 40) retryTimer = setTimeout(tick, 500);
+        return;
+      }
       try { if (R.RENDERERS[view]) R.RENDERERS[view](); } catch (e) {}
       if (++tries < 16) retryTimer = setTimeout(tick, 500);
     };
@@ -365,6 +416,8 @@
   function closePanel(immediate) {
     if (!panelOpen || !panel) return;
     panelOpen = false;
+    graph && graph.setPaused && graph.setPaused(false);
+    syncHeroVideo();
     document.body.classList.remove('vd-panel-open');
     panel.classList.remove('is-open');
     panel.setAttribute('aria-hidden', 'true');
@@ -437,33 +490,105 @@
     document.body.classList.add('vd-ready');
     afterRender();
     syncRoute(true);
-    mountGraph();
+    document.documentElement.classList.remove('vd-boot');
+    scheduleInitialGraph();
   }
 
-  /* 桌面 ≥1080px 才动态导入 three；手机/窄屏永不请求 three 与 hero-graph.js */
+  /* 首屏先保持可交互：three.js 解析与 WebGL 初始化约占启动 CPU 的 4 成，
+     延后到首帧之后执行；图谱要等词库就绪才建场景，这里等预取完成再挂载。 */
+  function scheduleInitialGraph() {
+    const start = () => {
+      if (!mounted || graph || graphPending || !indexEl || !mqGraph()) return;
+      mountGraph();
+    };
+    const begin = Date.now();
+    const waitPrimed = () => {
+      if (!mounted || graph || graphPending || !indexEl || !mqGraph()) return;
+      if (window.__ybVocabPrimed || Date.now() - begin > 3600) {
+        if ('requestIdleCallback' in window) requestIdleCallback(start, { timeout: 1200 });
+        else setTimeout(start, 200);
+        return;
+      }
+      setTimeout(waitPrimed, 150);
+    };
+    setTimeout(waitPrimed, 700);
+  }
+
+  /* 桌面 ≥1080px 才动态导入 three；手机/窄屏永不请求 three 与 hero-graph.js。
+     首次进入时网络或显卡初始化可能失败——自动重试并保留图谱页，
+     不再因为一次失败就永久退回目录页。 */
+  function setWgLoading(text) {
+    const stage = indexEl && $('#wgStage', indexEl);
+    const loading = stage && $('.wg-loading', stage);
+    if (!loading) return;
+    loading.hidden = false;
+    if (text) loading.textContent = text;
+  }
+
+  function showWgError() {
+    const stage = indexEl && $('#wgStage', indexEl);
+    if (!stage) return;
+    const loading = $('.wg-loading', stage); if (loading) loading.hidden = true;
+    const empty = $('.wg-empty', stage);
+    if (!empty) return;
+    empty.hidden = false;
+    empty.innerHTML = '<b>图谱暂时没加载出来</b><span>可能是网络或显卡初始化波动，点下方按钮重试。</span><button type="button" class="wg-btn" id="wgRetry" style="margin-top:2px">重试图谱</button>';
+  }
+
+  function resetWgError() {
+    graphFailed = false;
+    graphAttempts = 0;
+    const stage = indexEl && $('#wgStage', indexEl);
+    if (!stage) return;
+    const empty = $('.wg-empty', stage);
+    if (empty) {
+      empty.hidden = true;
+      empty.innerHTML = '<b>还没有可展示的词</b><span>先去做一轮词汇小测，图谱会自动接上你的错词。</span>';
+    }
+    setWgLoading('正在织网…');
+  }
+
   function mountGraph() {
-    if (graph || graphPending || !indexEl) return;
-    if (!window.matchMedia('(min-width:1080px)').matches) return;
+    if (graph || graphPending || !indexEl || !mqGraph()) return;
     const stage = $('#wgStage', indexEl);
     if (!stage) return;
-    graphPending = import('./hero-graph.js?v=20261125o').then(mod => {
+
+    const fail = () => {
       graphPending = null;
-      if (!mounted || !indexEl || !stage.isConnected) return;
-      graph = window.YANBIAN_HERO_GRAPH || (mod && mod.YANBIAN_HERO_GRAPH);
-      const ok = graph && graph.mount(stage);
-      if (!ok) {
-        graph = null;
-        const loading = $('.wg-loading', stage); if (loading) loading.remove();
-        const empty = $('.wg-empty', stage); if (empty) empty.hidden = false;
-        const Y = window.__YANBIAN__;
-        Y && Y.toast && Y.toast('这台设备的浏览器不支持 3D 图谱');
-        switchWgTab('list');
+      graph = null;
+      if (!mounted || !mqGraph()) return;
+      graphAttempts++;
+      if (graphAttempts <= 3) {
+        const wait = graphAttempts === 1 ? 700 : graphAttempts === 2 ? 1800 : 3200;
+        setWgLoading(`网络有点慢，正在重试图谱…（${graphAttempts}/3）`);
+        clearTimeout(graphRetryTimer);
+        graphRetryTimer = setTimeout(attempt, wait);
+        return;
       }
-    }).catch(err => {
-      graphPending = null;
-      const loading = $('.wg-loading', stage); if (loading) loading.remove();
-      switchWgTab('list');
-    });
+      graphFailed = true;
+      showWgError();
+    };
+
+    const attempt = () => {
+      if (graph || !mounted || !indexEl || !mqGraph()) return;
+      setWgLoading(graphAttempts ? '正在重试图谱…' : '正在织网…');
+      const retry = graphAttempts ? '&retry=' + graphAttempts : '';
+      graphPending = import('./hero-graph.js?v=20261201b' + retry).then(mod => {
+        graphPending = null;
+        if (!mounted || !indexEl || !stage.isConnected) return;
+        graph = window.YANBIAN_HERO_GRAPH || (mod && mod.YANBIAN_HERO_GRAPH);
+        if (graph && graph.mount(stage)) {
+          graphAttempts = 0; graphFailed = false;
+          bindGraphVideoHold(stage);
+          if (panelOpen && graph.setPaused) graph.setPaused(true);
+          return;
+        }
+        graph = null;
+        fail();
+      }).catch(fail);
+    };
+
+    attempt();
   }
 
   /* ------------------------------------------------------ 全屏导图浮层 */
@@ -511,6 +636,7 @@
     fsEl.hidden = false;
     fsEl.setAttribute('aria-hidden', 'false');
     fsOpen = true;
+    syncHeroVideo();
     fsScrollY = window.scrollY;
     fsPadRight = document.body.style.paddingRight;
     const gap = window.innerWidth - document.documentElement.clientWidth;
@@ -540,6 +666,7 @@
     if (fsLastFocus && document.contains(fsLastFocus)) { try { fsLastFocus.focus(); } catch (_) {} }
     fsLastFocus = null;
     if (typeof fsScrollY === 'number' && window.scrollY !== fsScrollY) window.scrollTo(0, fsScrollY);
+    syncHeroVideo();
   }
 
   function closeFs() {
@@ -553,10 +680,11 @@
 
   function mqGraph() { return window.matchMedia('(min-width:1080px)').matches; }
 
-  function switchWgTab(tab) {
+  function switchWgTab(tab, user) {
     const root = indexEl; if (!root) return;
     if (fsOpen) closeFs();
     const graphOn = tab === 'graph';
+    if (user) wgUserChoice = true;
     root.classList.toggle('is-graph', graphOn);
     root.querySelectorAll('[data-wg-tab]').forEach(b => {
       const on = b.dataset.wgTab === tab;
@@ -567,6 +695,10 @@
     const stage = $('#wgStage', root); if (stage) stage.hidden = !graphOn;
     const tools = $('.wg-tools', root); if (tools) tools.hidden = !graphOn;
     const detail = $('.wg-detail', root); if (detail) detail.hidden = !graphOn;
+    if (graphOn && !graph && !graphPending) {
+      if (graphFailed) resetWgError();
+      mountGraph();
+    }
     graph && graph.setTab && graph.setTab(tab);
   }
 
@@ -574,7 +706,10 @@
     if (!mounted) return;
     if (fsOpen) closeFs();
     if (graph) { graph.unmount && graph.unmount(); graph = null; }
+    graphHeld = false; clearTimeout(heroHoldTimer);
     graphPending = null;
+    clearTimeout(graphRetryTimer);
+    graphAttempts = 0; graphFailed = false; wgUserChoice = false;
     closePanel(true);
     const root = document.getElementById('view-dashboard');
     if (root) {
@@ -620,8 +755,9 @@
       const t = e.target;
       if (!(t instanceof Element)) return;
 
-      // 概览面板里的「从这里继续」快捷卡：不要跳页，直接在面板里换模块
-      const quick = t.closest('.quick-card');
+      // 概览面板里的「从这里继续」快捷卡 / 上新课概览的四张动作卡：
+      // 都不要跳页，直接在面板里换模块
+      const quick = t.closest('.quick-card') || t.closest('.vx-act[data-goto]');
       if (quick && panelOpen && panelView === 'dashboard' && quick.dataset.goto) {
         e.preventDefault();
         e.stopPropagation();
@@ -691,19 +827,33 @@
       openFs();
     }, true);
 
-    /* 窗口缩窄：<1080px 自动收起浮层回卡片态 */
-    window.addEventListener('resize', () => { if (fsOpen && !mqGraph()) closeFs(); });
+    /* 窗口缩放：<1080px 收起浮层；首次进入若判断成窄屏、随后窗口变宽，
+       自动升级为图谱页并挂载，避免必须刷新才出现图谱。 */
+    let wasWide = mqGraph();
+    window.addEventListener('resize', () => {
+      if (fsOpen && !mqGraph()) closeFs();
+      const wide = mqGraph();
+      if (wide && !wasWide && mounted && indexEl && !wgUserChoice) switchWgTab('graph');
+      wasWide = wide;
+    });
 
     /* 目录卡：图谱 / 目录 双态切换 + 换一个中心词 */
     document.addEventListener('click', e => {
       if (!(e.target instanceof Element)) return;
       const tab = e.target.closest('[data-wg-tab]');
-      if (tab && indexEl && indexEl.contains(tab)) { e.preventDefault(); switchWgTab(tab.dataset.wgTab); return; }
+      if (tab && indexEl && indexEl.contains(tab)) { e.preventDefault(); switchWgTab(tab.dataset.wgTab, true); return; }
       const shuffle = e.target.closest('#wgShuffle');
       if (shuffle && indexEl && indexEl.contains(shuffle)) {
         e.preventDefault();
         if (!graph || !graph.isReady || !graph.isReady()) { const Y = window.__YANBIAN__; Y && Y.toast && Y.toast('图谱还在织网，稍等一下'); return; }
         graph.refresh && graph.refresh();
+      }
+      if (e.target.closest('#wgRetry')) {
+        e.preventDefault();
+        clearTimeout(graphRetryTimer);
+        resetWgError();
+        mountGraph();
+        return;
       }
     }, true);
 
@@ -723,12 +873,7 @@
       if (panelOpen) closePanel();
     });
 
-    document.addEventListener('visibilitychange', () => {
-      const v = heroEl && heroEl.querySelector('.vd-hero__video');
-      if (!v) return;
-      if (document.hidden) v.pause();
-      else { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
-    });
+    document.addEventListener('visibilitychange', syncHeroVideo);
 
     const onChange = () => { if (MQ.matches) mount(); else unmount(); };
     if (MQ.addEventListener) MQ.addEventListener('change', onChange);

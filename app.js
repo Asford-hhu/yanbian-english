@@ -1,4 +1,4 @@
-/* ============================================================
+﻿/* ============================================================
    砚边 · 应用逻辑
    状态层 (localStorage) + 路由 + 各模块渲染与交互
    ============================================================ */
@@ -27,12 +27,15 @@
   /* ---------- 1. 状态层 ---------- */
   const KEY = 'yansbian_study_v1';
   const DEFAULT_STATE = {
-    theme: 'light',
+    theme: 'dark',
     checkins: [],              // ['2026-11-18', ...]
     practice: { reading: {}, listening: {}, mock: {} }, // 各题答题记录 {qid: {chosen, correct, ts}}
     vocabSaved: [],            // 生词本 [word]
     vocabMarked: {},           // 已记背 { word: 次数 }，每次点标记 +1
     vocabDaily: {},            // 每日记背次数 { 'YYYY-MM-DD': 次数 }，用于近七天折线图
+    vocabLast: {},             // 上次记背时间 { word: 毫秒时间戳 }
+    reviewDaily: {},           // 错题本停留秒数 { 'YYYY-MM-DD': 秒 }
+    reviewActs: {},            // 每日复习动作 { 'YYYY-MM-DD': { open, retry, pass, remove } }
     favExpr: [],               // 收藏表达 [en]
     favReading: [],            // 收藏阅读文章 [articleId]
     favListening: [],          // 收藏听说材料 [itemId]
@@ -54,6 +57,9 @@
       if (!Array.isArray(state.favListening)) state.favListening = [];
       if (!state.readingDone || typeof state.readingDone !== 'object' || Array.isArray(state.readingDone)) state.readingDone = {};
       if (!state.vocabDaily || typeof state.vocabDaily !== 'object' || Array.isArray(state.vocabDaily)) state.vocabDaily = {};
+      if (!state.vocabLast || typeof state.vocabLast !== 'object' || Array.isArray(state.vocabLast)) state.vocabLast = {};
+      if (!state.reviewDaily || typeof state.reviewDaily !== 'object' || Array.isArray(state.reviewDaily)) state.reviewDaily = {};
+      if (!state.reviewActs || typeof state.reviewActs !== 'object' || Array.isArray(state.reviewActs)) state.reviewActs = {};
       return state;
     } catch (e) {
       return clone(DEFAULT_STATE);
@@ -64,6 +70,29 @@
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { toast('保存失败：本地存储空间不足'); }
   }
+
+  /* 错题本数据采集：停留秒数 + 复习动作，供错题情报六维雷达使用 */
+  const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let reviewEnter = 0;
+  function reviewTick() {
+    if (!reviewEnter) return;
+    const sec = Math.round((performance.now() - reviewEnter) / 1000);
+    reviewEnter = 0;
+    if (sec < 3) return;
+    const d = ymd(new Date());
+    S.reviewDaily[d] = (S.reviewDaily[d] || 0) + sec;
+    save();
+  }
+  function reviewAct(kind) {
+    const d = ymd(new Date());
+    if (!S.reviewActs[d]) S.reviewActs[d] = { open: 0, retry: 0, pass: 0, remove: 0 };
+    S.reviewActs[d][kind] = (S.reviewActs[d][kind] || 0) + 1;
+    save();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reviewTick();
+    else if (currentView === 'mistakes') reviewEnter = performance.now();
+  });
 
   function streak() {
     if (!S.checkins.length) return 0;
@@ -352,6 +381,7 @@
 
   function navigate(view, push = true) {
     if (!VIEW_META[view]) view = 'dashboard';
+    if (currentView === 'mistakes' && view !== 'mistakes') reviewTick();
     currentView = view;
     S.lastView = view; save();
     $$('.view').forEach(v => v.classList.toggle('is-active', v.dataset.view === view));
@@ -362,7 +392,9 @@
     $('#viewLede').textContent = m.lede;
     $('#folio').textContent = m.folio;
     document.querySelector('.page-foot #footQuote').textContent = DATA.quotes[Math.floor(Math.random() * DATA.quotes.length)];
-    if (RENDERERS[view]) RENDERERS[view]();
+    if (window.__ybLazy && window.__ybLazy(view)) { /* 大体积数据包加载完成后由 loader 补绘 */ }
+    else if (RENDERERS[view]) RENDERERS[view]();
+    if (view === 'mistakes') reviewEnter = performance.now();
     closeSpine();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -401,8 +433,12 @@
 
   RENDERERS.dashboard = function () {
     const root = $('#view-dashboard');
-    const days = daysUntilExam();
-    const checked = S.checkins.includes(today());
+    const day = today();
+    const checked = S.checkins.includes(day);
+    const readingTotal = Array.isArray(DATA.reading) ? DATA.reading.length : 0;
+    const readingLeft = Math.max(0, readingTotal - Object.keys(S.readingDone || {}).length);
+    const wrongWords = Array.isArray(S.vocabWrong) ? S.vocabWrong.length : 0;
+
     root.innerHTML = `
       <div class="hero-card">
         <div class="hero-card__row">
@@ -412,9 +448,9 @@
             <p class="hero-card__desc">从这里开始，把英语读成自己的书。按「研习路径」一步一步走，水平会像日记一样，一天天积累成册。</p>
           </div>
           <div class="countdown">
-            <div class="countdown__num">${days}</div>
+            <div class="countdown__num">${daysUntilExam()}</div>
             <div class="countdown__unit">DAYS TO GO</div>
-            <div class="countdown__label">距大英赛（估算）约 ${days} 天</div>
+            <div class="countdown__label">距大英赛（估算）约 ${daysUntilExam()} 天</div>
           </div>
         </div>
       </div>
@@ -436,9 +472,9 @@
 
       <div class="sec-head"><span class="sec-head__no">§</span><h2>从这里继续</h2><span class="sec-head__note">Choose where to pick up</span></div>
       <div class="grid grid--auto">
-        ${quickCard('reading', '阅读', '精读真题，积累表达', '贰')}
+        ${quickCard('reading', '阅读', readingLeft ? `${readingLeft} 篇待读` : '精读真题，积累表达', '贰')}
         ${quickCard('writing', '写作', '高级表达与替换词', '叁')}
-        ${quickCard('vocab', '词汇', '在语境里记住单词', '肆')}
+        ${quickCard('vocab', '词汇', wrongWords ? `${wrongWords} 个错词待复习` : '在语境里记住单词', '肆')}
         ${quickCard('listening', '听说', '听写与跟读练习', '伍')}
       </div>
     `;
@@ -504,12 +540,13 @@
         <p class="daily-note__zh">${esc(note[1])}</p>
       </div>
       <div class="sec-head"><span class="sec-head__no">§</span><h2>四步功课</h2><span class="sec-head__note">输入 → 输出 → 巩固</span></div>
-      <div class="card" style="padding:0;overflow:hidden">
+      <div class="card" style="padding:0;overflow-x:auto;overflow-y:hidden">
         <table class="path-table">
           <thead><tr><th></th><th>阶段</th><th>怎么做</th><th>对应模块</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
+      <p class="path-scroll-hint">左右滑动表格 · 查看「对应模块」→</p>
       <div style="text-align:center;margin-top:var(--sp-5)">
         <button class="btn btn--primary" id="startPathBtn">从第一步开始 · 去背词</button>
       </div>
@@ -829,7 +866,7 @@
   };
 
   /* ---------- 注册其余渲染器（见 app2 追加） ---------- */
-  window.__YANBIAN__ = { $, $$, esc, getS: () => S, save, toast, speak, speakWord, addMistake, RENDERERS, navigate, streak, DATA, applyTheme, initVoices, updateChrome,
+  window.__YANBIAN__ = { $, $$, esc, getS: () => S, save, toast, speak, speakWord, addMistake, RENDERERS, navigate, streak, reviewAct, DATA, applyTheme, initVoices, updateChrome,
     currentView: () => currentView,
     // 后置数据/模块脚本加载完成后调用：只重绘当前视图，不重复绑定全局事件
     refresh: () => { if (RENDERERS[currentView]) RENDERERS[currentView](); }
