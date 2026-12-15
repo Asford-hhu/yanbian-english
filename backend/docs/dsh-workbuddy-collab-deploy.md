@@ -124,5 +124,15 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 ## 7. 相关链接
 
 - 正式线上站：https://asford-hhu.github.io/yanbian-english/
+- 公网后端：https://yanbian-english-backend-production.up.railway.app
 - 知识库总览：https://www.workbuddy.cn/space/d/Ui34d5E9eLhneR0cug0CL2
 - 后端部署说明：`backend/README.md`
+
+## 8. 2026-12-15 部署完成记录
+
+- Railway CLI 通过浏览器 OAuth 登录；Railway CLI 登录态仅在本地，不写入仓库。
+- 首次部署失败原因：`Dockerfile` 第 24 行 `VOLUME ["/data"]` 不被 Railway 接受；删除后重新部署成功。
+- Railway 项目：`yanbian-english-backend`；持久卷挂载 `/data`；部署日志显示 `[migrate] schema ready: /data/yanbian.db`。
+- 生产环境变量：`NODE_ENV=production`、`HOST=0.0.0.0`、`DB_PATH=/data/yanbian.db`、`RAILWAY_RUN_UID=0`、`TRUST_PROXY=1`、`COOKIE_SECURE=true`、`COOKIE_SAMESITE=None`、`ALLOW_MISSING_ORIGIN=false`、`ALLOWED_ORIGINS=https://asford-hhu.github.io,https://yanbian-english-notebook-cvatk389l03.qoder.website`。
+- 验收通过：`/healthz` 200；CORS/预检通过；注册/登录/状态读写/409 冲突/AI no-key 降级通过；后端测试 10/10。
+- 前端 GitHub Pages `index.html` 已注入 `window.YANBIAN_API_BASE`；Qoder 临时站仍为旧静态版本，云同步以 GitHub Pages 生产站为准。

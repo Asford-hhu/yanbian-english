@@ -149,8 +149,11 @@ npm test
 
 ## 生产部署（推荐：Railway Free + 前端 GitHub Pages）
 
-当前环境可用：Node 22、git（origin 推送凭据已缓存）、本地 3001 后端、`npm test` 全绿。
-不可用：`vercel` / `wrangler` / `railway` / `fly` / `docker` / `cloudflared` / `caddy` / `nginx` CLI、任何平台登录态或 token、无 connector 已绑定。
+- 生产后端已上线：`https://yanbian-english-backend-production.up.railway.app`
+- Railway 项目：`yanbian-english-backend`；服务已挂载 `/data` 卷；环境变量已配置（`TRUST_PROXY=1`、`COOKIE_SECURE=true`、`COOKIE_SAMESITE=None`、`ALLOWED_ORIGINS` 含 GitHub Pages 与 Qoder 站点）。
+- 验收通过：`/healthz` 200、CORS/预检通过、注册/登录/状态读写/409 冲突/AI no-key 降级；后端测试 10/10。
+- 未配置 `DASHSCOPE_API_KEY`（AI 返回 `source:none / no-key`，不影响本地功能）。
+- 当前环境不可用：`vercel` / `wrangler` / `fly` / `docker` / `cloudflared` / `caddy` / `nginx` CLI；Railway CLI 已登录。
 `workbuddy` 的站点发布只能跑单端口 HTTP 服务且不提供持久卷，SQLite 会在重启/重部署后丢失，**不作为生产后端**。
 Vercel/Cloudflare Workers/Render Free/Koyeb Free 均无持久盘或不能跑常驻 `better-sqlite3` 进程，排除。
 
@@ -247,7 +250,7 @@ curl -b jar.txt -H "Origin: https://asford-hhu.github.io" $BASE/api/state
 
 ## 未完成项
 
-- 缺 Railway 账号登录授权（唯一凭据；免费档无需信用卡），因此没有真实后端 HTTPS 地址，前端 `window.YANBIAN_API_BASE` 仍为空。
+- 公网后端已上线并注入前端 `window.YANBIAN_API_BASE`；Qoder 临时站仍为旧静态版本，请以 GitHub Pages 生产站为准。
 - 尚无真实 `DASHSCOPE_API_KEY`；不提交任何真实密钥。
 - 会话清理、revision 保留策略只建表，未做定期裁剪任务。
 - 409 冲突当前采用「服务端优先」，前端本地未同步的改动会被服务端最新状态覆盖。
