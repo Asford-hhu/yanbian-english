@@ -1,4 +1,4 @@
-/* intel-ai.js —— 错题情报「真 AI」层（前端直连百炼）
+/* intel-ai.js —— 错题情报「真 AI」层（通过服务端 /api/ai/coach 代理）
  * 只做一件事：拿本地真实数据 → 请模型写复盘 → 校验数字 → 原地替换文案与角标
  * 失败时什么都不做，保持 intel-view.js 的本地兜底，绝不白屏。
  * 对外：window.YANBIAN_INTEL_AI = { run() }
@@ -6,15 +6,12 @@
 (function () {
   'use strict';
 
-  var CFG = {
-    // 百炼业务空间专属域名（国内可达）
-    endpoint: 'https://ws-m6sujyrldqbyf7uv.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions',
-    model: 'qwen-plus',
-    timeout: 20000,
-    cacheKey: 'yansbian_intel_ai_v2',
-    // 混淆存放，挡住随手复制；不是安全措施
-    _k: 'c2std3MtSC5YRFlIWVhFLmNFRXcuTUVVQ0lDTUItcmJUd0RjeG16aFg3N1V5cmFfTHlYOG40MjF0TlRCcEZnejhpNWF6QWlFQXJTWEhWam5jUUlKWE9DVUJzSjg5NW5IZUxvdkZ6ZV83Uzh2OUJ4QWVYNVE='
-  };
+  var CFG = { timeout: 20000, cacheKey: 'yansbian_intel_ai_v2' };
+  function apiBase() {
+    var b = String(window.YANBIAN_API_BASE || '').trim().replace(/\/+$/, '');
+    if (!b && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) b = 'http://127.0.0.1:3001';
+    return b;
+  }
 
   var SYS = [
     '你是「砚边」的英语学习教练，每天给一个中国大学生写三句话的复盘。',
@@ -220,40 +217,23 @@
     try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {}
   }
 
-  function getKey() {
-    try { return decodeURIComponent(escape(atob(CFG._k))); } catch (e) { return ''; }
-  }
-
   function ask(facts, cb, retried) {
-    var key = getKey();
-    if (!key) return cb(null);
+    var base = apiBase();
+    if (!base) return cb(null);
     var ctrl = new AbortController();
     var timer = setTimeout(function () { ctrl.abort(); }, CFG.timeout);
-    var sys = SYS;
-    if (retried) {
-      sys = SYS + '\n【重试要求】上一次回复含 facts 之外的数字，已作废。这一次 summary 与 line 里一个字数字都不要写，只做定性描述；所有数量只在 steps 的 m 字段给出。';
-    }
-    fetch(CFG.endpoint, {
+    fetch(base + '/api/ai/coach', {
       method: 'POST',
       signal: ctrl.signal,
-      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-      body: JSON.stringify({
-        model: CFG.model,
-        temperature: retried ? 0.4 : 0.8,
-        max_tokens: 1200,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: sys },
-          { role: 'user', content: JSON.stringify({ facts: facts }) }
-        ]
-      })
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ facts: facts })
     }).then(function (r) {
       if (!r.ok) throw new Error('http ' + r.status);
       return r.json();
     }).then(function (d) {
-      var text = (d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
-      var obj = JSON.parse(String(text).replace(/^```json\s*|```$/g, '').trim());
-      cb(obj);
+      if (d && d.source === 'agent' && d.report) cb(d.report);
+      else cb(null);
     }).catch(function (e) {
       try { console.warn('[intel-ai] 请求失败，保持本地兜底：', String(e).slice(0, 80)); } catch (x) {}
       cb(null);

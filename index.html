@@ -60,9 +60,10 @@
 <link rel="stylesheet" href="visual.css?v=20261130c">
   <link rel="stylesheet" href="dash-home.css?v=20261130v9">
 <link rel="stylesheet" href="intel.css?v=20261130f6">
-<link rel="stylesheet" href="dict-pop.css?v=20261130c">
+<link rel="stylesheet" href="cloud.css?v=20261215b">
+<link rel="stylesheet" href="dict-pop.css?v=20261130d">
 <!-- 外部 AI 端点：留空则纯本地引擎，不发任何网络请求 -->
-<script>window.YANBIAN_BRIEF_ENDPOINT = window.YANBIAN_BRIEF_ENDPOINT || ''; window.YANBIAN_INTEL_ENDPOINT = window.YANBIAN_INTEL_ENDPOINT || '';</script>
+<script>window.YANBIAN_BRIEF_ENDPOINT = window.YANBIAN_BRIEF_ENDPOINT || ''; window.YANBIAN_INTEL_ENDPOINT = window.YANBIAN_INTEL_ENDPOINT || ''; window.YANBIAN_API_BASE = window.YANBIAN_API_BASE || '';</script>
 <!-- 桌面端首屏：仅 ≥721px 注入资源；手机端零请求、零 DOM、零布局影响 -->
 <script>
 (function(){
@@ -220,7 +221,7 @@
   <div class="modal__card">
     <button class="modal__close" id="dataModalClose" aria-label="关闭">×</button>
     <h2>数据管理</h2>
-    <p class="modal__note">你的全部学习记录都保存在本机浏览器中，不会上传。可导出备份，或在新设备导入。</p>
+    <p class="modal__note">默认只保存在本机浏览器；登录云端同步后可跨设备使用。可导出备份，或在新设备导入。</p>
     <div class="modal__stats" id="modalStats"></div>
     <div class="modal__actions">
       <button class="btn btn--primary" id="exportBtn">导出备份</button>
@@ -240,7 +241,8 @@
 <script src="theme-mode.js?v=20261130c" defer></script>
 <script src="demo-seed.js?v=20261130c" defer></script>
   <script src="lazy-data.js?v=20261201c" defer></script>
-  <script src="app.js?v=20261201b" defer></script>
+  <script src="app.js?v=20261215a" defer></script>
+  <script src="cloud.js?v=20261215a" defer></script>
   <script src="dash-home.js?v=20261130eb" defer></script>
 <script src="overlay.js?v=20261130c" defer></script>
 <script src="writing-extra.js?v=20261130c" defer></script>
@@ -248,7 +250,7 @@
 <script src="lyrics-data.js?v=20261130c" defer></script>
 <script src="news-data.js?v=20261130c" defer></script>
 <script src="intel-view.js?v=20261130f2" defer></script>
-<script src="intel-ai.js?v=20261130f3" defer></script>
+<script src="intel-ai.js?v=20261215a" defer></script>
 <script src="dict-pop.js?v=20261130d" defer></script>
 <script src="app2.js?v=20261201c" defer></script>
 <script src="vocab-quiz.js?v=20261130c" defer></script>

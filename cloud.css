@@ -1,0 +1,41 @@
+/* 云端同步面板：只服务「数据管理」弹窗，不改动站内其它布局 */
+.cloud-panel {
+  margin: 0 0 var(--sp-4);
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--paper-2);
+}
+.cloud-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: .95rem;
+}
+.cloud-status { color: var(--ink-soft); font-family: var(--font-body); font-size: .78rem; }
+.cloud-hint { margin: 0 0 10px; color: var(--ink-soft); font-family: var(--font-serif); font-size: .8rem; line-height: 1.5; }
+.cloud-form { display: grid; gap: 8px; }
+.cloud-form[hidden], .cloud-signed[hidden] { display: none !important; }
+.cloud-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: .88rem;
+}
+.cloud-form input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 1px; }
+.cloud-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cloud-signed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .82rem; color: var(--ink-soft); }
+.cloud-signed b { color: var(--ink); }
+.cloud-error { color: var(--danger); font-size: .78rem; min-height: 1em; }
+.cloud-panel .btn { min-height: 34px; padding: 6px 12px; font-size: .8rem; }
+@media (max-width: 520px) {
+  .modal__card { max-height: 92vh; overflow-y: auto; }
+}
