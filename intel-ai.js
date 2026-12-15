@@ -254,6 +254,8 @@
     if (sumEl) sumEl.style.whiteSpace = 'pre-line';
     var card = root.querySelector('.il');
     if (!card) return;
+    // 成功套用 AI 报告（含读缓存）时清掉 401 残留提示，角标回到 ai
+    clearAuthHint(card);
     var src = card.querySelector('.il__src');
     if (src) {
       src.textContent = 'AI 生成 · ' + clock(data.ts);
@@ -271,6 +273,18 @@
     }
   }
 
+  // 清掉 401 提示条与 auth 角标；不写相同内容，避免 MutationObserver 自我循环。
+  // card 或 root 均可传入（applyToDom 传 card，auth-change 传 #view-mistakes）。
+  function clearAuthHint(cardOrRoot) {
+    var card = cardOrRoot && (cardOrRoot.classList && cardOrRoot.classList.contains('il')
+      ? cardOrRoot : cardOrRoot.querySelector('.il'));
+    if (!card) return;
+    var hint = card.querySelector('.il__auth-hint');
+    if (hint && hint.parentNode) hint.parentNode.removeChild(hint);
+    var src = card.querySelector('.il__src');
+    if (src && src.getAttribute('data-kind') === 'auth') src.removeAttribute('data-kind');
+  }
+
   // 401 说明会话缺失：明确提示登录，不再静默降级为本地文案；
   // 后端超时 / 不可达仍走原有本地降级，不动 intel-view 的文案与判分。
   function showAuthHint(root) {
@@ -278,7 +292,7 @@
     if (!card) return;
     var src = card.querySelector('.il__src');
     // 幂等：重复触发时不再改 DOM，避免 MutationObserver 自我循环
-    if (src && src.textContent !== '登录后启用 AI') {
+    if (src && (src.textContent !== '登录后启用 AI' || src.getAttribute('data-kind') !== 'auth')) {
       src.textContent = '登录后启用 AI';
       src.setAttribute('data-kind', 'auth');
     }
@@ -368,6 +382,18 @@
       if (e && e.detail && e.detail.view !== 'mistakes') return;
       trigger();
       setTimeout(trigger, 600); // ensureRendered 可能稍后补绘
+    });
+    /* cloud.js 的 applyUser() 是唯一的登录状态出口。401 之后 attempted 会一直锁住同一份
+       数据快照，只有这里能解锁：登录成功重置状态并重新请求；登出也清理状态，
+       允许下一次登录再触发（登出本身不主动发请求，避免立刻吃一个 401）。 */
+    window.addEventListener('yanbian:auth-change', function (e) {
+      var user = e && e.detail && e.detail.user;
+      attempted = false; attemptKey = ''; unauthorized = false;
+      log('auth-change', user ? 'login: retry coach' : 'logout: state cleared');
+      if (!user) return;
+      var root = document.getElementById('view-mistakes');
+      if (root) clearAuthHint(root); // 先撤掉「登录后启用 AI」，等结果回来再决定角标
+      trigger(); // 与 clearAuthHint 引发的 observer 回调由 60ms 节流合并成一次
     });
     try {
       new MutationObserver(trigger).observe(document.documentElement, { childList: true, subtree: true });

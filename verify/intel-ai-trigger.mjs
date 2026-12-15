@@ -104,10 +104,10 @@ async function waitFor(fn, tries = 60, gap = 200) {
 
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.YANBIAN_API_BASE='${BACKEND}';` });
-  await send('Page.navigate', { url: `${STATIC}/index.html?v=${Date.now()}&r=20261215d` });
+  await send('Page.navigate', { url: `${STATIC}/index.html?v=${Date.now()}&r=20261215e` });
   if (!await waitFor(async () => await js("!!(window.YANBIAN_INTEL_AI && window.__YANBIAN__ && document.querySelector('.vd-hero'))"), 100, 200)) throw new Error('页面未就绪');
   check('页面加载且新脚本就位', true);
-  check('脚本版本号为 20261215d', await js("document.querySelector('script[src*=\"intel-ai.js\"]').src.includes('v=20261215d')"));
+  check('脚本版本号为 20261215e', await js("document.querySelector('script[src*=\"intel-ai.js\"]').src.includes('v=20261215e')"));
 
   // 造一条本地练习记录，避免 isEmpty(facts) 直接跳过（未登录 → 后端返回 401）
   await js("var s=window.__YANBIAN__.getS(); s.practice=s.practice||{}; s.practice.reading=s.practice.reading||{}; s.practice.reading['trigger_check']={ts:Date.now(),correct:true}; localStorage.setItem('yansbian_study_v1',JSON.stringify(s));");

@@ -155,3 +155,11 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - `index.html` 相关脚本统一 bump 到 `?v=20261215c`：`cloud.js`、`intel-ai.js`、`hero-deck.js`、新 `auth-modal.js` / `auth-modal.css`。
 - 验收修复：`intel-ai.js` 的 `boot()` 原为「20 次 × 400ms」有限轮询，页面加载 20 秒后才打开错题本便不再触发。改为常驻触发：`yanbian:panel-open`（`detail.view === 'mistakes'`）+ `MutationObserver` 观察 `.il__summary` 出现/重绘，节流 60ms；按 `keyOf`（今天 + 错题数）记录 `attempted`，首次打开 / 切换面板 / 重复打开 / 手动 `run()` 都不重复请求，401 提示幂等补回，缓存、数字校验、本地降级不变。`intel-ai.js?v=20261215d`。
 - 可复现验证：`node verify/intel-ai-trigger.mjs`（自包含拉起临时静态站 / 后端 / 无头 Chrome，等待 22 秒后打开错题本，统计 `/api/ai/coach` POST 次数与 401 提示）。
+
+## 11. AI 401 后弹窗登录的重试边界（2026-12-15）
+
+- 验收发现：`intel-ai.js` 首次 401 后写入 `attempted=true / unauthorized=true` 并插入 `.il__auth-hint`；登录弹窗成功只走 `cloud.js` 的 `applyUser()`，派发 `yanbian:auth-change`，但 intel-ai 没有监听，永远不会重试；即便之后拿到报告，`applyToDom` 也不清提示，残留「登录后启用 AI」。
+- 修复：`boot()` 增监听 `yanbian:auth-change`。登录（`detail.user` 非空）→ 重置 `attempted / attemptKey / unauthorized` → `clearAuthHint()` 撤掉提示 → `trigger()` 重发一次；登出也重置状态但不主动发请求，下次登录可再触发。与 `clearAuthHint` / `applyUser` 引发的 MutationObserver 回调由 60ms 节流合并，`run()` 同步置 `attempted=true`，因此只发一次。
+- `applyToDom()`（含读缓存命中）开头清 `.il__auth-hint` 与 `data-kind=auth`，随后写 `AI 生成 · HH:MM` 与 `data-kind=ai`；`showAuthHint()` 幂等条件改为同时检查文本与 `data-kind`，避免被清过角标后补不回来，也不制造 observer 自循环。
+- 语义不变：同一数据快照（`keyOf` = 今天 + 错题数）只尝试一次；401 / no-key / 网络失败 / 无效报告都不解锁，只有 `auth-change` 或数据变化才允许下一轮；缓存命中读缓存不发请求。
+- `intel-ai.js?v=20261215e`。新增 `node verify/intel-ai-auth-change.mjs`：临时静态站 8794 + 可控假后端 3012（`/test/login` 切换 401 ↔ 有效 agent 报告）+ 无头 Chrome 9225，16/16 断言覆盖 401 只提示、登录后恰好一次重试、提示清除与角标、登出再登录重新触发。
