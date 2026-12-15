@@ -1,0 +1,88 @@
+services:
+  migrate:
+    build: .
+    image: yanbian-backend:local
+    restart: "no"
+    command: ["node", "src/migrate.js"]
+    environment: &app-env
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      DB_PATH: /data/yanbian.db
+      COOKIE_NAME: ${COOKIE_NAME:-ybsid}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-720}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-Lax}
+      ALLOW_MISSING_ORIGIN: ${ALLOW_MISSING_ORIGIN:-false}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://asford-hhu.github.io}
+      RATE_REGISTER_MAX: ${RATE_REGISTER_MAX:-5}
+      RATE_REGISTER_WINDOW_SEC: ${RATE_REGISTER_WINDOW_SEC:-3600}
+      RATE_LOGIN_MAX: ${RATE_LOGIN_MAX:-10}
+      RATE_LOGIN_WINDOW_SEC: ${RATE_LOGIN_WINDOW_SEC:-600}
+      RATE_AI_MAX: ${RATE_AI_MAX:-20}
+      RATE_AI_WINDOW_SEC: ${RATE_AI_WINDOW_SEC:-3600}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://ws-m6sujyrldqbyf7uv.cn-beijing.maas.aliyuncs.com/compatible-mode/v1}
+      DASHSCOPE_MODEL: ${DASHSCOPE_MODEL:-qwen-plus}
+      DASHSCOPE_TIMEOUT_MS: ${DASHSCOPE_TIMEOUT_MS:-20000}
+      LOG_LEVEL: ${LOG_LEVEL:-warn}
+    volumes:
+      - yanbian-data:/data
+
+  api:
+    build: .
+    image: yanbian-backend:local
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 10s
+    ports:
+      - "${HOST_PORT:-3001}:3001"
+    environment: *app-env
+    volumes:
+      - yanbian-data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  backup:
+    image: yanbian-backend:local
+    profiles: ["backup"]
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["node", "scripts/backup.mjs"]
+    environment:
+      DB_PATH: /data/yanbian.db
+      BACKUP_DIR: /backups
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - yanbian-data:/data:ro
+      - ./backups:/backups
+
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["proxy"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-api.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  yanbian-data:
+  caddy-data:
+  caddy-config:

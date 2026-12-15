@@ -1,0 +1,16 @@
+# 反向代理 + 自动 HTTPS。SITE_DOMAIN 由 docker compose 的 .env 注入。
+# 只暴露 API：前端仍托管在 GitHub Pages，跨站通过 CORS 白名单 + SameSite=None 访问。
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	reverse_proxy api:3001 {
+		health_uri /healthz
+		health_interval 30s
+		health_timeout 5s
+	}
+}

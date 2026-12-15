@@ -1,0 +1,22 @@
+{
+  "name": "yanbian-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "砚边英语学习网站后端 MVP：账号、云端学习状态、AI 教练代理",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "migrate": "node src/migrate.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "express": "^4.21.2",
+    "helmet": "^8.0.0",
+    "zod": "^3.24.2"
+  }
+}

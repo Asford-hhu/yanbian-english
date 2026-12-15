@@ -1,0 +1,43 @@
+import express from 'express';
+import helmet from 'helmet';
+import { loadConfig } from './config.js';
+import { openDb } from './db.js';
+import { createLogger } from './lib/logger.js';
+import { corsMiddleware, csrfMiddleware, requireAuth, notFoundHandler, errorHandler } from './lib/security.js';
+import { authRouter } from './routes/auth.js';
+import { stateRouter } from './routes/state.js';
+import { aiRouter } from './routes/ai.js';
+
+function clientIp(req) {
+  return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 128);
+}
+
+export function createApp({
+  config = loadConfig(),
+  db = openDb(config.dbPath),
+  logger = createLogger(config.logLevel),
+  fetchImpl = globalThis.fetch
+} = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.trustProxy);
+  app.use(helmet({ crossOriginResourcePolicy: false, contentSecurityPolicy: false }));
+  app.use(corsMiddleware(config));
+  app.use(express.json({ limit: config.jsonBodyBytes, strict: true }));
+  app.use(csrfMiddleware(config));
+
+  app.get('/healthz', (_req, res) => res.json({ ok: true, service: 'yanbian-backend', time: Date.now() }));
+
+  const auth = authRouter({ db, config, logger, clientIp });
+  app.use('/api/auth', auth);
+
+  const state = stateRouter({ db, config, logger, clientIp });
+  app.use('/api/state', requireAuth(db, config), state);
+
+  const ai = aiRouter({ db, config, fetchImpl, clientIp });
+  app.use('/api/ai', requireAuth(db, config), ai);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler(logger));
+  return { app, db, config, logger };
+}
