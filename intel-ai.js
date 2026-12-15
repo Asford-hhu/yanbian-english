@@ -277,7 +277,11 @@
     var card = root.querySelector('.il');
     if (!card) return;
     var src = card.querySelector('.il__src');
-    if (src) { src.textContent = '登录后启用 AI'; src.setAttribute('data-kind', 'auth'); }
+    // 幂等：重复触发时不再改 DOM，避免 MutationObserver 自我循环
+    if (src && src.textContent !== '登录后启用 AI') {
+      src.textContent = '登录后启用 AI';
+      src.setAttribute('data-kind', 'auth');
+    }
     if (card.querySelector('.il__auth-hint')) return;
     var hint = document.createElement('p');
     hint.className = 'il__auth-hint';
@@ -288,44 +292,51 @@
     else card.appendChild(hint);
   }
 
-  var started = false;
+  // 一份数据快照（keyOf = 今天 + 错题数）只尝试一次：首次打开 / 切换面板 / 重复打开
+  // 都不会重复请求；只有数据真的变化（key 变化）才允许下一轮，与缓存口径一致。
+  // unauthorized 记录 401 状态，卡片被重绘时补回提示，但不重发请求。
+  var attempted = false, attemptKey = '', unauthorized = false;
 
   function log() {
     try { console.log.apply(console, ['[intel-ai]'].concat([].slice.call(arguments))); } catch (e) {}
   }
 
   function run() {
-    if (started) return;
     var api = window.__YANBIAN__;
     if (!api || !api.getS) return;
+    var root = document.getElementById('view-mistakes');
+    if (!root || !root.querySelector('.il__summary')) return; // 卡片未画好，等 observer 再触发
     var S = api.getS();
     var facts = buildFacts(S);
+    var k = keyOf(S);
+    if (attempted && attemptKey === k) {
+      if (unauthorized) showAuthHint(root); // 重绘后补回 401 提示，但不重发请求
+      return;
+    }
     log('facts', facts);
     if (isEmpty(facts)) { log('skip: empty'); return; } // 没数据不花钱，保持本地文案
 
-    var root = document.getElementById('view-mistakes');
-    if (!root) { log('skip: no root'); return; }
-
-    var k = keyOf(S);
+    attempted = true;
+    attemptKey = k;
+    unauthorized = false;
     var hit = readCache(k);
     if (hit && hit.report && hit.ts) {
-      started = true;
       applyToDom(root, { line: hit.report.line, summary: hit.report.summary, steps: hit.report.steps, ts: hit.ts });
       return;
     }
 
-    started = true;
     ask(facts, function (raw, reason) {
-      if (reason === 'unauthorized') { started = false; showAuthHint(root); log('unauthorized: 登录后启用 AI'); return; }
+      // 401 / no-key / 网络失败 / 报告无效都不重置 attempted：重复打开不再消耗 AI 限流
+      if (reason === 'unauthorized') { unauthorized = true; showAuthHint(root); log('unauthorized: 登录后启用 AI'); return; }
       var rep = validReport(raw, facts);
       if (!rep) {
         // 后端返回 source:none / 未登录 / 网络失败时 raw 为 null，重试只会重复消耗 AI 限流并多写一条 ai_reports
-        if (!raw) { started = false; log('skip: no agent report, keep local fallback'); return; }
+        if (!raw) { log('skip: no agent report, keep local fallback'); return; }
         log('first pass invalid, retry', JSON.stringify(raw).slice(0, 120));
         ask(facts, function (raw2, reason2) {
-          if (reason2 === 'unauthorized') { started = false; showAuthHint(root); return; }
+          if (reason2 === 'unauthorized') { unauthorized = true; showAuthHint(root); return; }
           var rep2 = validReport(raw2, facts);
-          if (!rep2) { started = false; log('skip: invalid report', JSON.stringify(raw2).slice(0, 200)); return; }
+          if (!rep2) { log('skip: invalid report', JSON.stringify(raw2).slice(0, 200)); return; }
           var rec2 = { ts: Date.now(), report: rep2, facts: facts };
           writeCache(k, { day: today(), ts: rec2.ts, report: rep2 });
           applyToDom(root, { line: rep2.line, summary: rep2.summary, steps: rep2.steps, ts: rec2.ts });
@@ -338,16 +349,30 @@
     });
   }
 
-  // 等 intel-view 画完再接管：轮询 20 次 × 400ms
+  /* 常驻触发，替掉原来「20 次 × 400ms」的有限轮询：
+     页面加载 20 秒后才打开错题本，同样能触发。
+     1) yanbian:panel-open（hero-deck 面板打开成功，detail.view === 'mistakes'）
+     2) MutationObserver 兜住 .il__summary 的出现/重绘：面板 DOM 搬运、ensureRendered 补绘、
+        移动端 navigate 都覆盖；节流合并高频回调，run() 自身按 key 去重。 */
+  var triggerTimer = 0;
+  function trigger() {
+    clearTimeout(triggerTimer);
+    triggerTimer = setTimeout(function () {
+      var root = document.getElementById('view-mistakes');
+      if (root && root.querySelector('.il__summary')) run();
+    }, 60);
+  }
+
   function boot() {
-    var tries = 0;
-    var t = setInterval(function () {
-      tries++;
-      var card = document.querySelector('#view-mistakes .il');
-      var sum = card && card.querySelector('.il__summary');
-      if (sum) { clearInterval(t); run(); return; }
-      if (tries > 50) clearInterval(t);
-    }, 400);
+    window.addEventListener('yanbian:panel-open', function (e) {
+      if (e && e.detail && e.detail.view !== 'mistakes') return;
+      trigger();
+      setTimeout(trigger, 600); // ensureRendered 可能稍后补绘
+    });
+    try {
+      new MutationObserver(trigger).observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) {}
+    trigger(); // 卡片在页面加载时已就位的情况
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

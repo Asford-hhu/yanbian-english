@@ -153,3 +153,5 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - 单一登录状态：`cloud.js` 新增 `applyUser()` 与 `yanbian:auth-change` 事件，登录/登出/会话过期统一广播；弹窗成功提交后只调 `applyUser()`，**不调用 `pull()`/`pushNow()`**，不覆盖本地学习数据，同步仍手动。
 - 本会话跳过标记 `sessionStorage.yansbian_auth_skip`；关闭 / 稍后再说 / ESC / 点遮罩写入，登出事件清除。仅桌面 ≥721px 注入脚本与样式，移动端零 DOM。
 - `index.html` 相关脚本统一 bump 到 `?v=20261215c`：`cloud.js`、`intel-ai.js`、`hero-deck.js`、新 `auth-modal.js` / `auth-modal.css`。
+- 验收修复：`intel-ai.js` 的 `boot()` 原为「20 次 × 400ms」有限轮询，页面加载 20 秒后才打开错题本便不再触发。改为常驻触发：`yanbian:panel-open`（`detail.view === 'mistakes'`）+ `MutationObserver` 观察 `.il__summary` 出现/重绘，节流 60ms；按 `keyOf`（今天 + 错题数）记录 `attempted`，首次打开 / 切换面板 / 重复打开 / 手动 `run()` 都不重复请求，401 提示幂等补回，缓存、数字校验、本地降级不变。`intel-ai.js?v=20261215d`。
+- 可复现验证：`node verify/intel-ai-trigger.mjs`（自包含拉起临时静态站 / 后端 / 无头 Chrome，等待 22 秒后打开错题本，统计 `/api/ai/coach` POST 次数与 401 提示）。
