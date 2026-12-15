@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { parseCookies, tokenHash } from './auth.js';
 
 function hostOf(value) {
@@ -21,7 +22,7 @@ export function corsMiddleware(config) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Headers', 'content-type, x-requested-with');
+      res.setHeader('Access-Control-Allow-Headers', 'content-type, x-requested-with, authorization');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Max-Age', '600');
     }
@@ -85,6 +86,29 @@ export function requireAuth(db, config) {
     req.user = { id: session.id, username: session.username, createdAt: session.created_at };
     req.sessionHash = session.token_hash;
     next();
+  };
+}
+
+function sameSecret(a, b) {
+  const aa = Buffer.from(String(a || ''));
+  const bb = Buffer.from(String(b || ''));
+  return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
+}
+
+// 管理面板专用：独立 ADMIN_TOKEN，Bearer 头传递，不使用普通用户会话
+export function requireAdmin(config) {
+  return (req, res, next) => {
+    const expected = String(config.adminToken || '');
+    if (!expected) {
+      return res.status(503).json({ error: { code: 'ADMIN_NOT_CONFIGURED', message: '管理口令未配置，请设置 ADMIN_TOKEN' } });
+    }
+    const header = String(req.headers.authorization || '');
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    const token = match ? match[1].trim() : '';
+    if (!token || !sameSecret(token, expected)) {
+      return res.status(401).json({ error: { code: 'ADMIN_UNAUTHORIZED', message: '管理口令无效' } });
+    }
+    return next();
   };
 }
 

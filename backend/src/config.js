@@ -75,13 +75,15 @@ export function loadConfig() {
       return v === 'none' ? 'None' : v === 'strict' ? 'Strict' : 'Lax';
     })(),
     allowMissingOrigin: process.env.ALLOW_MISSING_ORIGIN === 'true',
+    adminToken: process.env.ADMIN_TOKEN || '',
     sessionTtlMs: intEnv('SESSION_TTL_HOURS', 30 * 24, { min: 1, max: 24 * 90 }) * 3600_000,
     stateMaxBytes: 2 * 1024 * 1024,
     jsonBodyBytes: 2 * 1024 * 1024 + 16 * 1024,
     rateLimits: {
       register: { max: intEnv('RATE_REGISTER_MAX', 5), windowMs: intEnv('RATE_REGISTER_WINDOW_SEC', 3600) * 1000 },
       login: { max: intEnv('RATE_LOGIN_MAX', 10), windowMs: intEnv('RATE_LOGIN_WINDOW_SEC', 600) * 1000 },
-      ai: { max: intEnv('RATE_AI_MAX', 20), windowMs: intEnv('RATE_AI_WINDOW_SEC', 3600) * 1000 }
+      ai: { max: intEnv('RATE_AI_MAX', 20), windowMs: intEnv('RATE_AI_WINDOW_SEC', 3600) * 1000 },
+      admin: { max: intEnv('RATE_ADMIN_MAX', 120), windowMs: intEnv('RATE_ADMIN_WINDOW_SEC', 3600) * 1000 }
     },
     ai: {
       apiKey: process.env.DASHSCOPE_API_KEY || '',

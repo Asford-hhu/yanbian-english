@@ -3,10 +3,11 @@ import helmet from 'helmet';
 import { loadConfig } from './config.js';
 import { openDb } from './db.js';
 import { createLogger } from './lib/logger.js';
-import { corsMiddleware, csrfMiddleware, requireAuth, notFoundHandler, errorHandler } from './lib/security.js';
+import { corsMiddleware, csrfMiddleware, requireAuth, requireAdmin, notFoundHandler, errorHandler } from './lib/security.js';
 import { authRouter } from './routes/auth.js';
 import { stateRouter } from './routes/state.js';
 import { aiRouter } from './routes/ai.js';
+import { adminRouter } from './routes/admin.js';
 
 function clientIp(req) {
   return String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 128);
@@ -36,6 +37,9 @@ export function createApp({
 
   const ai = aiRouter({ db, config, fetchImpl, clientIp });
   app.use('/api/ai', requireAuth(db, config), ai);
+
+  const admin = adminRouter({ db, config, clientIp });
+  app.use('/api/admin', requireAdmin(config), admin);
 
   app.use(notFoundHandler);
   app.use(errorHandler(logger));

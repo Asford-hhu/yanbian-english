@@ -1,4 +1,4 @@
-﻿/* ============================================================
+/* ============================================================
    砚边 · 应用逻辑
    状态层 (localStorage) + 路由 + 各模块渲染与交互
    ============================================================ */
@@ -374,7 +374,8 @@
     stats:     { title: '学习进度', mark: '捌', lede: '看得见的进步，才撑得起长期的坚持。', folio: 'FOLIO 09' },
     music:     { title: '英文音乐', mark: '拾', lede: '听歌磨耳朵，让语感在旋律里慢慢长出来。', folio: 'FOLIO 11' },
     news:      { title: '外刊速览', mark: '拾壹', lede: '每天一点，读懂世界。', folio: 'FOLIO 12' },
-    resources: { title: '资源导航', mark: '玖', lede: '站在优质资源的肩上，少走弯路。', folio: 'FOLIO 10' }
+    resources: { title: '资源导航', mark: '玖', lede: '站在优质资源的肩上，少走弯路。', folio: 'FOLIO 10' },
+    admin:     { title: '管理面板', mark: '管', lede: '站点运行数据与用户活动概览（只读）。', folio: 'FOLIO 13' }
   };
   let currentView = 'dashboard';
   const RENDERERS = {};

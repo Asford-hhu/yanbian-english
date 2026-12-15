@@ -47,6 +47,7 @@ docker compose up -d --build
 | `ALLOW_MISSING_ORIGIN` | false | 仅本地脚本/测试允许无 Origin/Referer 的带 Cookie 写请求；线上保持 false |
 | `RATE_*_MAX/WINDOW_SEC` | 见 `.env.example` | 注册/登录/AI 限流阈值与窗口 |
 | `DASHSCOPE_API_KEY` | 空 | 百炼密钥，**只放服务端**；为空时 AI 接口返回 `{"source":"none","reason":"no-key"}` |
+| `ADMIN_TOKEN` | 空 | 管理面板口令；设置后 `/api/admin/*` 用 `Authorization: Bearer <口令>` 访问，未设置返回 503 |
 | `DASHSCOPE_BASE_URL` | 百炼北京兼容端点 | OpenAI 兼容 base URL |
 | `DASHSCOPE_MODEL` | qwen-plus | 模型名 |
 | `DASHSCOPE_TIMEOUT_MS` | 20000 | 上游超时 |
@@ -65,6 +66,10 @@ docker compose up -d --build
 - `PUT /api/state` `{baseVersion,state}` → 200 `{version,state,updatedAt}`；版本不匹配 → 409 `{error,version,state,updatedAt}`（带服务端最新版本）
 - `GET /api/state/export` → 下载 JSON 快照 `{exportedAt,version,state}`
 - `POST /api/ai/coach` `{facts}` → 200 `{source:'agent',model,report}` 或 `{source:'none',reason}`；`facts` 严格校验（与 `intel-ai.js buildFacts` 的 12 字段一致）
+- `GET /api/admin/overview`（只读，需 `ADMIN_TOKEN`）→ 用户/状态/AI/会话/审计聚合
+- `GET /api/admin/users?limit=60`（只读）→ 用户与学习摘要（不返回状态原文、密码哈希、token）
+- `GET /api/admin/audit?limit=80`（只读）→ 最近审计，IP 脱敏
+- `GET /api/admin/ai?limit=30`（只读）→ 最近 AI 调用记录
 
 错误统一格式：`{"error":{"code":"...","message":"..."}}`，不返回堆栈。
 
