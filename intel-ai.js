@@ -299,6 +299,8 @@
     ask(facts, function (raw) {
       var rep = validReport(raw, facts);
       if (!rep) {
+        // 后端返回 source:none / 未登录 / 网络失败时 raw 为 null，重试只会重复消耗 AI 限流并多写一条 ai_reports
+        if (!raw) { started = false; log('skip: no agent report, keep local fallback'); return; }
         log('first pass invalid, retry', JSON.stringify(raw).slice(0, 120));
         ask(facts, function (raw2) {
           var rep2 = validReport(raw2, facts);

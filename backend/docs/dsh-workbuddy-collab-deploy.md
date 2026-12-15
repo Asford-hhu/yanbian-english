@@ -1,0 +1,128 @@
+# DSH × WorkBuddy 生产部署上线协作知识条目
+
+> 适用范围：砚边英语网站后端 MVP（Node 22 / Express 4 / better-sqlite3）与前端云端同步上线准备
+> 最后整理：2026-12-15；状态：部署文件已就绪，公网部署被平台登录凭据阻塞
+
+## 1. 角色与改动边界
+
+- DSH 侧：策划、修改、验收；WorkBuddy 侧：部署执行、交叉审核、配置修正、知识沉淀。
+- 部署执行方只改 `backend/` 与部署配置文件；前端最多改配置注入点（`window.YANBIAN_API_BASE`）与改动脚本的 `?v=` 版本号。
+- 严禁顺手改 HTML 结构、页面文字、朗读逻辑、搜索筛选、文章判分、答题记录与错题本逻辑。
+- 不提交真实密钥；密钥只通过平台环境变量或本地 `.env` 注入，仓库内只留占位。
+- 不运行危险命令；不因无凭据反复尝试同一平台。
+
+## 2. 协作经验
+
+1. **一条主对话走到底**：继续沿用「生产部署上线准备」主对话，不新建任务、不切模型。模型切到「均衡」后不要再切回 Hy4 flash。
+2. **固定回报格式**：已改文件 / 部署结果或阻塞 / 命令与 URL / 验收命令 / 未完成项。中间工具输出会被折叠，最终回复必须自带关键结论。
+3. **并行提交处理**：DSH 与 WorkBuddy 可能同时提交。推送前先 `git fetch origin`，若被拒用 `git merge --no-edit origin/main` 合并远端再推，不要 `reset --hard`，不要覆盖对方未提交的 `index.html` / `intel-ai.js`。
+4. **只提交自己范围内的文件**：`git add backend`、`git add <指定配置脚本>`，避免把大量调试脚本与临时产物带进提交。
+5. **缓存刷新**：改了某个前端脚本，只 bump 该脚本的 `?v=`，并用新的 `?r=` 打开线上站；绝不清空 localStorage 或学习数据。
+6. **资料库**：个人资料库 /「砚边英语网站 · 知识库」是既有约定入口，重要约定同时写入用户级长期记忆与工作区日志，便于后续对话直接遵守。
+
+## 3. 模型切换踩坑
+
+- 切换模型后上下文会被压缩或隐藏工具输出，不能假设新模型看得见之前的完整路径、commit 与凭据结论。**必须在任务里显式给出绝对工作仓库路径、后端目录、本地后端地址、当前 commit 列表**。
+- 模型切换后容易出现「重复体检、重复安装 CLI、重复尝试无凭据平台」。先把环境结论写死：无 Railway/Vercel/Render/Fly 登录凭据，公网部署只能停在「文件就绪」。
+- 长任务里会出现多轮「请继续执行任务」；每次继续都先 `git log`/`git status` 对齐最新提交，再动手，避免基于旧版本改文件。
+- 不把聊天里的占位符当成真实凭据；`<你的百炼Key>`、`REPLACE-WITH-BACKEND-HTTPS-DOMAIN` 一类必须保留为占位。
+
+## 4. 部署排障
+
+### 4.1 环境体检结论（2026-12-15）
+
+| 项 | 结论 |
+| --- | --- |
+| 可用 | Node 22.23.4、npm、git（`origin` 推送凭据已缓存）、本地 `http://127.0.0.1:3001/healthz`、`npm test` 10/10 |
+| 不可用 | vercel / wrangler / railway / fly / docker / cloudflared / caddy / nginx CLI，无任何平台 token 或登录目录 |
+| 已补充 | Railway CLI 5.84.0（`railway whoami` = Unauthorized，仅差登录授权） |
+| 排除 | WorkBuddy 站点发布（单端口 HTTP、无持久卷，SQLite 会丢）；Vercel / Cloudflare Workers / Render Free / Koyeb Free（只读盘或无持久盘或无法常驻 better-sqlite3） |
+
+### 4.2 平台选型
+
+- **Railway Free**：$0/月、免信用卡、每月 $5 用量、1 个 0.5GB 卷、`*.up.railway.app` 自动 HTTPS、空闲 5–10 分钟休眠后按请求唤醒；是唯一兼顾「常驻 Node + 可写 SQLite 卷 + 免卡」的低门槛方案。
+- 备选：自有 VPS / OCI Always Free VM + Docker Compose + Caddy（成本最低但需一台机器）；Fly.io Free（需绑卡，5GB 卷）。
+- SQLite 是单进程单副本 + WAL，禁止多副本；卷只能挂在 `/data`，`DB_PATH=/data/yanbian.db`。
+
+### 4.3 部署文件职责
+
+| 文件 | 作用 |
+| --- | --- |
+| `backend/Dockerfile` | 两阶段构建原生模块、`dumb-init` 转发信号、`/data` 卷、健康检查、`docker-entrypoint.sh` 先迁移再启动 |
+| `backend/docker-entrypoint.sh` | `node src/migrate.js` → `exec "$@"`；server.js 内的 migrate 是幂等兜底 |
+| `backend/docker-compose.yml` | `migrate` 一次性服务 → `api`（`service_completed_successfully`）、命名卷、`stop_grace_period: 10s`、健康检查、`backup`/`caddy` profile |
+| `backend/railway.json` | Dockerfile 构建、`/healthz`、`ON_FAILURE` 重启 |
+| `backend/Caddyfile` | VPS 方案自动 HTTPS 反代（profile `proxy`） |
+| `backend/scripts/backup.mjs` | `better-sqlite3` 在线一致性快照 + `BACKUP_KEEP` 保留策略 |
+| `backend/.env.example` / `frontend-config.example.js` | 环境变量清单、前端注入点样例 |
+
+### 4.4 已踩过并修掉的坑
+
+1. **DB_PATH 拼写**：早期 Dockerfile / compose 里误写 `yansbian.db`，统一改为 `/data/yanbian.db`，与卷挂载一致。
+2. **一次性服务的 entrypoint**：镜像固定 `ENTRYPOINT` 会先跑迁移。`migrate` 与 `backup` 两个服务必须 `entrypoint: []` 绕过；尤其 `backup` 把 `/data` 以 `:ro` 挂载，若再跑迁移会 `SQLITE_READONLY`。
+3. **TRUST_PROXY 用跳数而不是 true**：`true` 会让 Express 信任整条 `X-Forwarded-For`，链路上有伪造值时注册/登录限流可被绕过。Caddy / 平台网关是单跳，用 `TRUST_PROXY=1`（取最右一跳真实 IP）。`config.js` 已支持 `true|false|整数`。
+4. **Railway 卷权限**：卷以 root 挂载，而镜像用非 root `node` 用户，必须设 `RAILWAY_RUN_UID=0`。
+5. **PORT 不要手写**：Railway 自动注入 `PORT`，服务端读 `process.env.PORT`；Dockerfile 的 `PORT=3001` 只是默认值。
+6. **跨站 Cookie**：GitHub Pages 前端 + Railway 后端必须 `COOKIE_SAMESITE=None` + `COOKIE_SECURE=true` + `ALLOWED_ORIGINS` 含前端域名；`cloud.js`/`intel-ai.js` 已带 `credentials: 'include'`。同源反代时可回到 `Lax` 且 `YANBIAN_API_BASE=''`。
+7. **SQLite 备份**：用 `db.backup(dest)` 生成一致性快照，不要直接 `cp .db`（WAL 未 checkpoint 会丢数据）；`backend/data/` 已被 `.gitignore`/`.dockerignore` 排除。
+8. **AI 代理降级**：`DASHSCOPE_API_KEY` 为空时 `/api/ai/coach` 返回 `source:none / no-key`，前端保留本地兜底文案，不影响阅读判分。
+9. **前端重复请求**：`intel-ai.js` 在后端返回 `source:none`、未登录 401、网络失败时 `raw=null`，原先仍会发起第二次 `/api/ai/coach`，白白消耗限流并多写 `ai_reports`。已改为仅当服务端确实返回 agent 报告但数字校验失败时才重试一次。
+10. **本机模式保护**：`cloud.js`/`intel-ai.js` 在非 localhost 且 `YANBIAN_API_BASE=''` 时零请求；localhost/127.0.0.1 才回落到 `http://127.0.0.1:3001`，失败一律回落本地文案。
+
+### 4.5 命令速查
+
+```bash
+# 本地回归
+cd backend && npm test
+docker compose config            # 有 docker 时；无 docker 用 YAML 解析器校验
+
+# Railway（唯一剩余凭据：railway login）
+cd backend
+railway login && railway init
+railway volume add --mount-path /data
+railway variables set NODE_ENV=production HOST=0.0.0.0 DB_PATH=/data/yanbian.db \
+  RAILWAY_RUN_UID=0 TRUST_PROXY=1 ALLOWED_ORIGINS=https://asford-hhu.github.io \
+  COOKIE_SECURE=true COOKIE_SAMESITE=None ALLOW_MISSING_ORIGIN=false LOG_LEVEL=warn
+railway up --detach && railway domain
+
+# VPS / 本机容器
+cp .env.example .env
+docker compose up -d --build
+docker compose --profile backup run --rm backup
+SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
+```
+
+## 5. 验收清单
+
+### 本地与配置
+- [ ] `cd backend && npm test` → 10/10 通过
+- [ ] `node --check cloud.js` / `node --check intel-ai.js` / `sh -n docker-entrypoint.sh` 通过
+- [ ] `railway.json` 是合法 JSON；`docker-compose.yml` 是合法 YAML 且锚点/插值可解析
+- [ ] `TRUST_PROXY=1 COOKIE_SAMESITE=None COOKIE_SECURE=true` 下 `Set-Cookie` 含 `SameSite=None` 与 `Secure`
+- [ ] 备份脚本实跑生成 `yanbian-<UTC>.db` 快照
+
+### 接口
+- [ ] `GET /healthz` → 200 `{ok:true}`
+- [ ] 带白名单 `Origin` 的 `/api/auth/me` → 401 且返回 `Access-Control-Allow-Origin` / `Access-Control-Allow-Credentials`
+- [ ] `OPTIONS /api/state` → 204 且允许 `PUT`
+- [ ] 注册 → 登录 → `GET/PUT /api/state` → 409 冲突 → `/api/state/export` 全链路
+- [ ] 无 Key 时 `/api/ai/coach` → `source:none / no-key`
+
+### 浏览器与发布后
+- [ ] 生产域名且未注入 API 时零网络请求，站点保持纯本机模式
+- [ ] `index.html` 第 66 行在 `cloud.js` 之前注入 `window.YANBIAN_API_BASE` 为 HTTPS 后端地址
+- [ ] 数据管理弹窗可注册/登录/立即同步；演示数据不上传；409 显示「已合并云端更新」
+- [ ] 手机端只确认未被影响，不主动适配
+- [ ] 用 `?r=<版本号>` 打开线上站；改过脚本后 bump 对应 `?v=`；验证线上脚本版本生效后再汇报完成
+
+## 6. 仍阻塞项
+
+- Railway 账号登录授权（唯一必需凭据；免费档无需信用卡），因此尚无真实后端 HTTPS 地址，前端 `window.YANBIAN_API_BASE` 仍为空。
+- 可选 `DASHSCOPE_API_KEY` 未配置（不设即 AI 降级）。
+- 会话清理、`state_revisions` 保留策略只建表，未做定期裁剪；409 冲突当前为「服务端优先」。
+
+## 7. 相关链接
+
+- 正式线上站：https://asford-hhu.github.io/yanbian-english/
+- 知识库总览：https://www.workbuddy.cn/space/d/Ui34d5E9eLhneR0cug0CL2
+- 后端部署说明：`backend/README.md`

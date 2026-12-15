@@ -38,7 +38,7 @@ docker compose up -d --build
 | `HOST` | 127.0.0.1 | 监听地址；Docker 用 0.0.0.0 |
 | `PORT` | 3001 | 端口 |
 | `DB_PATH` | `./data/yanbian.db` | SQLite 文件；容器/Railway 卷用 `/data/yanbian.db` |
-| `TRUST_PROXY` | false | 平台网关/Caddy 后设 `true` 或代理跳数；直连保持 false |
+| `TRUST_PROXY` | false | 平台网关/Caddy 后设 `1`（单跳，避免伪造 XFF）或 `true`；直连保持 false |
 | `ALLOWED_ORIGINS` | 见 `.env.example` | CORS 白名单，逗号分隔；默认含两个线上域名与 localhost |
 | `COOKIE_NAME` | ybsid | 会话 Cookie 名 |
 | `SESSION_TTL_HOURS` | 720 | 会话有效期（小时） |
@@ -178,7 +178,7 @@ railway init                      # 新建项目，或从已有项目 link
 railway volume add --mount-path /data
 railway variables set \
   NODE_ENV=production HOST=0.0.0.0 DB_PATH=/data/yanbian.db \
-  RAILWAY_RUN_UID=0 TRUST_PROXY=true \
+  RAILWAY_RUN_UID=0 TRUST_PROXY=1 \
   ALLOWED_ORIGINS=https://asford-hhu.github.io,https://yanbian-english-notebook-cvatk389l03.qoder.website \
   COOKIE_SECURE=true COOKIE_SAMESITE=None ALLOW_MISSING_ORIGIN=false \
   LOG_LEVEL=warn
@@ -212,7 +212,7 @@ railway domain                    # 生成 https://xxx.up.railway.app
 cd backend
 cp .env.example .env            # 真密钥只写这里
 # Compose 已默认按「GitHub Pages / Qoder 前端 + API 跨站」配置：
-# TRUST_PROXY=true、COOKIE_SAMESITE=None、COOKIE_SECURE=true、ALLOWED_ORIGINS 自动合并两个线上域名。
+# TRUST_PROXY=1、COOKIE_SAMESITE=None、COOKIE_SECURE=true、ALLOWED_ORIGINS 自动合并两个线上域名。
 # 直连本机调试时才覆盖为 COOKIE_SECURE=false COOKIE_SAMESITE=Lax TRUST_PROXY=false。
 docker compose up -d --build
 docker compose --profile backup run --rm backup
@@ -220,6 +220,7 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 ```
 
 Caddy 自动申请 Let's Encrypt 证书；`api` 端口只绑定到宿主机回环 `127.0.0.1`，公网只暴露 80/443；容器内 Caddy 通过 `api:3001` 访问。
+`docker-entrypoint.sh` 固定先迁移再启动；`migrate` 与 `backup` 两个一次性服务用 `entrypoint: []` 绕过它（备份只读挂载 `/data`，不能再跑迁移写库）。
 `stop_grace_period` 覆盖 `server.js` 的 SIGTERM 优雅关闭（5s 兜底退出前先 `server.close()` → `db.close()`）。
 
 ### SQLite 备份

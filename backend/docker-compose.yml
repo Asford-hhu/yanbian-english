@@ -9,7 +9,7 @@ services:
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: 3001
-      TRUST_PROXY: ${TRUST_PROXY:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       DB_PATH: /data/yanbian.db
       COOKIE_NAME: ${COOKIE_NAME:-ybsid}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-720}
@@ -58,6 +58,7 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    entrypoint: []
     command: ["node", "scripts/backup.mjs"]
     environment:
       DB_PATH: /data/yanbian.db
