@@ -57,7 +57,7 @@ docker compose up -d --build
 
 所有 `/api/*` 需要会话 Cookie（除 register/login）。Cookie：`HttpOnly; SameSite=Lax; Path=/`（同源部署）；前后端分域部署时设 `COOKIE_SAMESITE=None` 且生产 HTTPS 开启 `COOKIE_SECURE=true`，并在 `ALLOWED_ORIGINS` 加入前端域名。写操作带 Origin/Referer 同源或白名单校验，拒绝跨站。
 
-- `GET /healthz` → `{ok:true,...}`
+- `GET /healthz` / `GET /api/health`（同一 handler 的别名）→ `{ok:true,...}`，均无需认证
 - `POST /api/auth/register` `{username,password}` → 201 `{user}`，下发 Cookie
 - `POST /api/auth/login` `{username,password}` → 200 `{user}`，下发 Cookie
 - `POST /api/auth/logout` → 200 `{ok:true}`，撤销会话并清 Cookie

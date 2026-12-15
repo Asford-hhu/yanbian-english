@@ -27,7 +27,9 @@ export function createApp({
   app.use(express.json({ limit: config.jsonBodyBytes, strict: true }));
   app.use(csrfMiddleware(config));
 
-  app.get('/healthz', (_req, res) => res.json({ ok: true, service: 'yanbian-backend', time: Date.now() }));
+  const health = (_req, res) => res.json({ ok: true, service: 'yanbian-backend', time: Date.now() });
+  app.get('/healthz', health);
+  app.get('/api/health', health); // 平台/探针常用别名，行为与 /healthz 完全一致
 
   const auth = authRouter({ db, config, logger, clientIp });
   app.use('/api/auth', auth);

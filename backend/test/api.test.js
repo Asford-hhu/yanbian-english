@@ -89,12 +89,14 @@ async function registerAndLogin(t, ctx, username = 'tester01') {
   return cookieOf(res);
 }
 
-test('healthz 无需认证可用', async (t) => {
+test('healthz 与 /api/health 别名均无需认证可用', async (t) => {
   const ctx = await setup();
   t.after(() => ctx.close());
-  const res = await ctx.req('/healthz');
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).ok, true);
+  for (const route of ['/healthz', '/api/health']) {
+    const res = await ctx.req(route);
+    assert.equal(res.status, 200, route);
+    assert.equal((await res.json()).ok, true, route);
+  }
 });
 
 test('注册 / 登录 / 登出 / me 全流程', async (t) => {

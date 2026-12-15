@@ -229,12 +229,14 @@
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ facts: facts })
     }).then(function (r) {
+      if (r.status === 401) { var e = new Error('http 401'); e.unauthorized = true; throw e; }
       if (!r.ok) throw new Error('http ' + r.status);
       return r.json();
     }).then(function (d) {
       if (d && d.source === 'agent' && d.report) cb(d.report);
       else cb(null);
     }).catch(function (e) {
+      if (e && e.unauthorized) { cb(null, 'unauthorized'); return; }
       try { console.warn('[intel-ai] 请求失败，保持本地兜底：', String(e).slice(0, 80)); } catch (x) {}
       cb(null);
     }).then(function () { clearTimeout(timer); });
@@ -269,6 +271,23 @@
     }
   }
 
+  // 401 说明会话缺失：明确提示登录，不再静默降级为本地文案；
+  // 后端超时 / 不可达仍走原有本地降级，不动 intel-view 的文案与判分。
+  function showAuthHint(root) {
+    var card = root.querySelector('.il');
+    if (!card) return;
+    var src = card.querySelector('.il__src');
+    if (src) { src.textContent = '登录后启用 AI'; src.setAttribute('data-kind', 'auth'); }
+    if (card.querySelector('.il__auth-hint')) return;
+    var hint = document.createElement('p');
+    hint.className = 'il__auth-hint';
+    hint.textContent = '登录后启用 AI';
+    hint.style.cssText = 'margin:10px 0 0;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;font-size:.78rem;color:var(--ink-soft);background:var(--paper-2,var(--paper))';
+    var sum = card.querySelector('.il__summary');
+    if (sum && sum.parentNode) sum.parentNode.insertBefore(hint, sum.nextSibling);
+    else card.appendChild(hint);
+  }
+
   var started = false;
 
   function log() {
@@ -296,13 +315,15 @@
     }
 
     started = true;
-    ask(facts, function (raw) {
+    ask(facts, function (raw, reason) {
+      if (reason === 'unauthorized') { started = false; showAuthHint(root); log('unauthorized: 登录后启用 AI'); return; }
       var rep = validReport(raw, facts);
       if (!rep) {
         // 后端返回 source:none / 未登录 / 网络失败时 raw 为 null，重试只会重复消耗 AI 限流并多写一条 ai_reports
         if (!raw) { started = false; log('skip: no agent report, keep local fallback'); return; }
         log('first pass invalid, retry', JSON.stringify(raw).slice(0, 120));
-        ask(facts, function (raw2) {
+        ask(facts, function (raw2, reason2) {
+          if (reason2 === 'unauthorized') { started = false; showAuthHint(root); return; }
           var rep2 = validReport(raw2, facts);
           if (!rep2) { started = false; log('skip: invalid report', JSON.stringify(raw2).slice(0, 200)); return; }
           var rec2 = { ts: Date.now(), report: rep2, facts: facts };

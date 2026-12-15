@@ -1,0 +1,127 @@
+/* auth-modal.css —— 进入模块后弹一次的登录/注册弹窗（仅桌面端注入，手机端零影响） */
+.ybam {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4, 20px);
+  opacity: 0;
+  transition: opacity .22s var(--ease, ease);
+}
+.ybam[hidden] { display: none; }
+.ybam.is-open { opacity: 1; }
+.ybam__mask {
+  position: absolute;
+  inset: 0;
+  background: oklch(20% 0.02 50 / 0.45);
+  backdrop-filter: blur(3px);
+}
+.ybam__card {
+  position: relative;
+  width: min(420px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: var(--sp-6, 30px);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-lg, 6px);
+  background: var(--paper);
+  box-shadow: var(--shadow-lg, 0 8px 30px rgba(0, 0, 0, .12));
+  transform: translateY(8px);
+  transition: transform .22s var(--ease, ease);
+}
+.ybam.is-open .ybam__card { transform: translateY(0); }
+.ybam__close {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.ybam__close:hover { color: var(--ink); }
+.ybam__eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: .7rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.ybam__card h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ybam__note {
+  margin: 0 0 18px;
+  font-family: var(--font-serif);
+  font-size: .84rem;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+.ybam__tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--rule);
+}
+.ybam__tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 16px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
+}
+.ybam__tab.is-on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.ybam__form { display: grid; gap: 8px; }
+.ybam__label { font-size: .78rem; color: var(--ink-soft); }
+.ybam__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius, 3px);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: .88rem;
+  outline: none;
+}
+.ybam__input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+.ybam__error { min-height: 1.1em; color: var(--danger, #c05656); font-size: .8rem; }
+.ybam__submit {
+  margin-top: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius, 3px);
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ybam__submit:hover:not(:disabled) { background: var(--accent-ink); border-color: var(--accent-ink); }
+.ybam__submit:disabled { opacity: .55; cursor: default; }
+.ybam__later {
+  display: block;
+  margin: 14px auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-faint);
+  font: inherit;
+  font-size: .8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.ybam__later:hover { color: var(--ink); }

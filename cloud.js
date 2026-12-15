@@ -58,6 +58,17 @@
   function setError(text) {
     if (ui && ui.error) ui.error.textContent = text || '';
   }
+  // 唯一的登录状态出口：任何登录/登出/会话过期都从这里广播，供登录弹窗等 UI 同步。
+  // 不在别处另存一份 user，避免出现两套登录状态。
+  function emitAuth() {
+    try { window.dispatchEvent(new CustomEvent('yanbian:auth-change', { detail: { user: state.user } })); } catch (e) {}
+  }
+  function applyUser(user) {
+    state.user = user || null;
+    showSigned();
+    if (state.user) setStatus('已登录 · 同步仍为手动');
+    emitAuth();
+  }
   function showSigned() {
     if (!ui) return;
     var signed = !!state.user;
@@ -126,9 +137,8 @@
       body: JSON.stringify({ baseVersion: state.version, state: snapshot })
     }).then(function (res) {
       if (res.status === 401) {
-        state.user = null;
+        applyUser(null);
         setStatus('登录已过期');
-        showSigned();
         return null;
       }
       if (res.status === 409) {
@@ -159,7 +169,7 @@
 
   function pull() {
     return request('/api/state').then(function (res) {
-      if (res.status === 401) { state.user = null; setStatus('未登录'); showSigned(); return null; }
+      if (res.status === 401) { applyUser(null); setStatus('未登录'); return null; }
       if (!res.ok) return errorText(res, '读取失败').then(function (msg) { throw new Error(msg); });
       return res.json().then(function (d) {
         state.version = Number(d.version) || 0;
@@ -184,11 +194,10 @@
   function check() {
     if (!state.apiReady) { showSigned(); return; }
     request('/api/auth/me').then(function (res) {
-      if (res.status === 401) { state.user = null; setStatus('未登录'); showSigned(); return null; }
+      if (res.status === 401) { applyUser(null); setStatus('未登录'); return null; }
       if (!res.ok) throw new Error('me');
       return res.json().then(function (d) {
-        state.user = d.user || null;
-        showSigned();
+        applyUser(d.user || null);
         if (state.user) return pull();
         return null;
       });
@@ -212,9 +221,8 @@
     }).then(function (res) {
       if (!res.ok) return errorText(res, '操作失败').then(function (msg) { throw new Error(msg); });
       return res.json().then(function (d) {
-        state.user = d.user || { username: username };
+        applyUser(d.user || { username: username });
         ui.pass.value = '';
-        showSigned();
         return pull();
       });
     }).catch(function (err) { setError(String(err && err.message || '操作失败')); })
@@ -224,9 +232,9 @@
   function logout() {
     if (!state.user) return;
     request('/api/auth/logout', { method: 'POST' }).catch(function () {}).then(function () {
-      state.user = null; state.version = 0; state.pending = false;
+      state.version = 0; state.pending = false;
+      applyUser(null);
       setStatus('已退出 · 仅本机');
-      showSigned();
     });
   }
 
@@ -298,7 +306,14 @@
     check();
   }
 
-  window.YANBIAN_CLOUD = { check: check, pull: pull, pushNow: pushNow, getState: function () { return { user: state.user, version: state.version, lastSync: state.lastSync, api: API }; } };
+  window.YANBIAN_CLOUD = {
+    check: check,
+    pull: pull,
+    pushNow: pushNow,
+    // 供「进入模块弹一次」登录弹窗复用同一份登录状态：只更新状态，不 pull、不覆盖本地数据。
+    applyUser: applyUser,
+    getState: function () { return { user: state.user, version: state.version, lastSync: state.lastSync, api: API }; }
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();
 })();

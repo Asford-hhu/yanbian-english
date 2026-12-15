@@ -117,8 +117,8 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 
 ## 6. 仍阻塞项
 
-- Railway 账号登录授权（唯一必需凭据；免费档无需信用卡），因此尚无真实后端 HTTPS 地址，前端 `window.YANBIAN_API_BASE` 仍为空。
-- 可选 `DASHSCOPE_API_KEY` 未配置（不设即 AI 降级）。
+- 部署凭据已解决（见第 8 节）：Railway 已上线，前端已注入公网 HTTPS 地址，无剩余登录凭据阻塞。
+- 可选 `DASHSCOPE_API_KEY` 未配置（不设即 AI 降级）；配置前 `/api/ai/coach` 立即返回 `no-key`。
 - 会话清理、`state_revisions` 保留策略只建表，未做定期裁剪；409 冲突当前为「服务端优先」。
 
 ## 7. 相关链接
@@ -136,3 +136,20 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - 生产环境变量：`NODE_ENV=production`、`HOST=0.0.0.0`、`DB_PATH=/data/yanbian.db`、`RAILWAY_RUN_UID=0`、`TRUST_PROXY=1`、`COOKIE_SECURE=true`、`COOKIE_SAMESITE=None`、`ALLOW_MISSING_ORIGIN=false`、`ALLOWED_ORIGINS=https://asford-hhu.github.io,https://yanbian-english-notebook-cvatk389l03.qoder.website`。
 - 验收通过：`/healthz` 200；CORS/预检通过；注册/登录/状态读写/409 冲突/AI no-key 降级通过；后端测试 10/10。
 - 前端 GitHub Pages `index.html` 已注入 `window.YANBIAN_API_BASE`；Qoder 临时站仍为旧静态版本，云同步以 GitHub Pages 生产站为准。
+
+## 9. 「30 秒超时」真实来源诊断（2026-12-15）
+
+**结论：不是业务代码的 30 秒超时，不需要定时保活。**
+
+- 全仓唯一的 `30s` 常量是容器健康检查的**间隔**：`Dockerfile` 的 `HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3` 与 `docker-compose.yml` 的 `interval: 30s`。单次探测的真实超时是 5s，30s 只是两次探测之间的间隔，容易被误读成「请求 30 秒超时」。
+- 代码里真正的请求超时上限：`intel-ai.js` 前端 `CFG.timeout=20000`、后端 `DASHSCOPE_TIMEOUT_MS` 默认 20000（上游百炼）、旧 Vercel Edge `api/intel.js` 12000。串起来观察时，AI 教练链路最长约 20s 前端 + 20s 上游，叠加跨境 TLS/预检会接近半分钟，是最接近「30 秒」的等待来源；未配置 Key 时后端立即返回 `source:none / no-key`，不产生等待。
+- 线上实测（`https://yanbian-english-backend-production.up.railway.app`）：`/healthz` 连续 6 次 1.08–1.27s（DNS 0.01–0.12s、connect 0.31–0.43s、TLS 0.63–0.78s、TTFB 1.08–1.27s）；`/api/auth/me` 1.41s；`OPTIONS` 预检 2.04s。服务在线，没有冷启动 30s 或平台网关 30s 阻塞；主要耗时是跨境 TLS/建连（约 0.7s/次）。
+- 因此「不要盲目加定时保活」：健康探针改用 `GET /api/health`（与 `/healthz` 同一 handler）即可低成本确认存活；前端按「401 明确提示登录后启用 AI / 超时或不可达保留本地降级」处理，不加 ping 定时器。
+- 若后续出现实测 30s 级等待，优先复测 `curl -w 'dns=%{time_namelookup}s connect=%{time_connect}s tls=%{time_appconnect}s ttfb=%{time_starttransfer}s total=%{time_total}s'` 分解各阶段，再判断是平台休眠唤醒、上游模型还是跨境链路，避免直接改超时常量。
+
+## 10. 进入模块弹一次登录/注册弹窗（2026-12-15）
+
+- `hero-deck.js` 在 `openPanel` 成功后派发 `yanbian:panel-open`；`auth-modal.js` 监听并延时 400ms 调 `/api/auth/me`，401 且本会话未跳过时弹窗。
+- 单一登录状态：`cloud.js` 新增 `applyUser()` 与 `yanbian:auth-change` 事件，登录/登出/会话过期统一广播；弹窗成功提交后只调 `applyUser()`，**不调用 `pull()`/`pushNow()`**，不覆盖本地学习数据，同步仍手动。
+- 本会话跳过标记 `sessionStorage.yansbian_auth_skip`；关闭 / 稍后再说 / ESC / 点遮罩写入，登出事件清除。仅桌面 ≥721px 注入脚本与样式，移动端零 DOM。
+- `index.html` 相关脚本统一 bump 到 `?v=20261215c`：`cloud.js`、`intel-ai.js`、`hero-deck.js`、新 `auth-modal.js` / `auth-modal.css`。

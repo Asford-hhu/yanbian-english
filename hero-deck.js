@@ -393,6 +393,8 @@
     const close = $('.vd-panel__close', panel);
     if (close) close.focus({ preventScroll: true });
     ensureRendered(view);
+    // 面板打开成功后再通知外层（登录弹窗等），不改动上面的打开逻辑
+    try { window.dispatchEvent(new CustomEvent('yanbian:panel-open', { detail: { view: view } })); } catch (e) {}
   }
 
   /* 数据脚本晚到时兜底：面板开着但内容是空的，就每 500ms 再画一次 */
