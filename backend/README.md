@@ -181,7 +181,8 @@ railway variables set \
   RAILWAY_RUN_UID=0 TRUST_PROXY=true \
   ALLOWED_ORIGINS=https://asford-hhu.github.io \
   COOKIE_SECURE=true COOKIE_SAMESITE=None ALLOW_MISSING_ORIGIN=false \
-  LOG_LEVEL=warn DASHSCOPE_API_KEY=<你的百炼Key>
+  LOG_LEVEL=warn
+railway variables set DASHSCOPE_API_KEY=<你的百炼Key>   # 可选：不设即 AI 返回 no-key
 railway up --detach
 railway domain                    # 生成 https://xxx.up.railway.app
 ```
