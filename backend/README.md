@@ -179,7 +179,7 @@ railway volume add --mount-path /data
 railway variables set \
   NODE_ENV=production HOST=0.0.0.0 DB_PATH=/data/yanbian.db \
   RAILWAY_RUN_UID=0 TRUST_PROXY=true \
-  ALLOWED_ORIGINS=https://asford-hhu.github.io \
+  ALLOWED_ORIGINS=https://asford-hhu.github.io,https://yanbian-english-notebook-cvatk389l03.qoder.website \
   COOKIE_SECURE=true COOKIE_SAMESITE=None ALLOW_MISSING_ORIGIN=false \
   LOG_LEVEL=warn
 railway variables set DASHSCOPE_API_KEY=<你的百炼Key>   # 可选：不设即 AI 返回 no-key
@@ -211,13 +211,15 @@ railway domain                    # 生成 https://xxx.up.railway.app
 ```bash
 cd backend
 cp .env.example .env            # 真密钥只写这里
-# 跨站：ALLOWED_ORIGINS=https://asford-hhu.github.io, COOKIE_SAMESITE=None, COOKIE_SECURE=true, TRUST_PROXY=true
+# Compose 已默认按「GitHub Pages / Qoder 前端 + API 跨站」配置：
+# TRUST_PROXY=true、COOKIE_SAMESITE=None、COOKIE_SECURE=true、ALLOWED_ORIGINS 自动合并两个线上域名。
+# 直连本机调试时才覆盖为 COOKIE_SECURE=false COOKIE_SAMESITE=Lax TRUST_PROXY=false。
 docker compose up -d --build
 docker compose --profile backup run --rm backup
 SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 ```
 
-Caddy 自动申请 Let's Encrypt 证书；`api` 只监听内部 3001，公网只暴露 80/443。
+Caddy 自动申请 Let's Encrypt 证书；`api` 端口只绑定到宿主机回环 `127.0.0.1`，公网只暴露 80/443；容器内 Caddy 通过 `api:3001` 访问。
 `stop_grace_period` 覆盖 `server.js` 的 SIGTERM 优雅关闭（5s 兜底退出前先 `server.close()` → `db.close()`）。
 
 ### SQLite 备份

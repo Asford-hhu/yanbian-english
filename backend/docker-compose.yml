@@ -4,15 +4,17 @@ services:
     image: yanbian-backend:local
     restart: "no"
     command: ["node", "src/migrate.js"]
+    entrypoint: []
     environment: &app-env
       NODE_ENV: production
       HOST: 0.0.0.0
       PORT: 3001
+      TRUST_PROXY: ${TRUST_PROXY:-true}
       DB_PATH: /data/yanbian.db
       COOKIE_NAME: ${COOKIE_NAME:-ybsid}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-720}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-Lax}
+      COOKIE_SAMESITE: ${COOKIE_SAMESITE:-None}
       ALLOW_MISSING_ORIGIN: ${ALLOW_MISSING_ORIGIN:-false}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://asford-hhu.github.io}
       RATE_REGISTER_MAX: ${RATE_REGISTER_MAX:-5}
@@ -39,7 +41,7 @@ services:
     init: true
     stop_grace_period: 10s
     ports:
-      - "${HOST_PORT:-3001}:3001"
+      - "127.0.0.1:${HOST_PORT:-3001}:3001"
     environment: *app-env
     volumes:
       - yanbian-data:/data
