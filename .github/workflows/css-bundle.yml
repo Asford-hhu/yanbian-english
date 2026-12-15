@@ -1,0 +1,61 @@
+name: css-bundle
+
+# 把 15 个常驻样式表合并成 3 个包，并改写 index.html 的 link。
+# 触发：样式表或本工作流有改动时；也支持手动 Run workflow。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'styles.css'
+      - 'theme.css'
+      - 'tuned.css'
+      - 'news.css'
+      - 'mock-exam.css'
+      - 'vocab-quiz.css'
+      - 'picker.css'
+      - 'overlay.css'
+      - 'perf.css'
+      - 'visual.css'
+      - 'dash-home.css'
+      - 'intel.css'
+      - 'cloud.css'
+      - 'admin.css'
+      - 'dict-pop.css'
+      - '.github/scripts/bundle_css.py'
+      - '.github/workflows/css-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: css-bundle
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    # 机器人自己的提交不再触发，避免循环
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, 'chore(css)')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Bundle CSS
+        run: python .github/scripts/bundle_css.py
+
+      - name: Commit if changed
+        run: |
+          git config user.name  'yanbian-css-bot'
+          git config user.email 'css-bot@users.noreply.github.com'
+          if [ -z "$(git status --porcelain bundle-a.css bundle-b.css bundle-c.css index.html)" ]; then
+            echo "no change"
+            exit 0
+          fi
+          git add bundle-a.css bundle-b.css bundle-c.css index.html
+          git commit -m "chore(css): 合并样式表为 bundle-a/b/c"
+          git push
