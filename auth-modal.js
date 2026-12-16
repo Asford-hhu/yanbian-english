@@ -1,5 +1,6 @@
-/* auth-modal.js —— 进入模块后弹一次的登录/注册弹窗（仅桌面 ≥721px）
- * - 首屏不弹；只监听 hero-deck.js 的 yanbian:panel-open，面板打开后约 400ms 检查登录状态
+/* auth-modal.js —— 进入模块后弹一次的登录/注册弹窗（桌面 + 手机）
+ * - 首屏不弹；桌面监听 hero-deck.js 的 yanbian:panel-open，手机监听 .view.is-active 变化；
+ *   两者都在进入模块后约 400ms 检查登录状态
  * - 本会话只弹一次；关闭 / 稍后再说写入 sessionStorage 跳过标记；退出登录会清除标记
  * - 不产生第二套登录状态：会话检查与提交都走 /api/auth/*，成功后交给 cloud.js 的 applyUser
  * - 不调用 pull/pushNow，不自动覆盖本地学习数据，云端同步仍为手动
@@ -7,7 +8,8 @@
 (function () {
   'use strict';
 
-  if (!window.matchMedia || !window.matchMedia('(min-width:721px)').matches) return;
+  // 桌面端由 hero-deck.js 派发面板事件；手机端没有该脚本，改观察视图切换。
+  var DESKTOP = !!(window.matchMedia && window.matchMedia('(min-width:721px)').matches);
 
   var SKIP = 'yansbian_auth_skip';
   var DELAY = 400;
@@ -153,6 +155,25 @@
     timer = setTimeout(inspect, DELAY);
   }
 
+  /* 手机端「进入模块」hook：app.js 的 navigate() 会给 .view / .nav-item 切 is-active。
+     用 MutationObserver 观察 class 变化，只在当前激活视图真的变化时触发，
+     不改 navigate、不改 app.js，也不影响桌面端行为。 */
+  var activeView = '';
+  function onViewTick() {
+    var v = document.querySelector('.view.is-active');
+    var name = v ? (v.getAttribute('data-view') || '') : '';
+    if (!name || name === activeView) return;
+    activeView = name;
+    if (name !== 'dashboard') onPanelOpen();
+  }
+  function watchView() {
+    onViewTick(); // 首屏 dashboard：只记录状态，不弹窗
+    try {
+      new MutationObserver(onViewTick).observe(document.documentElement,
+        { attributes: true, subtree: true, attributeFilter: ['class'] });
+    } catch (e) {}
+  }
+
   /* 注册接口自带 Set-Cookie，成功后即为已登录；只更新 cloud.js 状态，不拉取/覆盖本地数据 */
   function submit(e) {
     e.preventDefault();
@@ -208,10 +229,10 @@
     if (e && e.detail && e.detail.user) { shown = true; return; }
     shown = false;
     skip(false);
+    activeView = ''; // 登出后允许下一次进入模块重新检查
   }
 
   function boot() {
-    if (!window.matchMedia('(min-width:721px)').matches) return;
     dom = html();
     document.body.appendChild(dom);
     var u = ui();
@@ -220,6 +241,7 @@
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('yanbian:panel-open', onPanelOpen);
     window.addEventListener('yanbian:auth-change', onAuthChange);
+    if (!DESKTOP) watchView();
     window.YANBIAN_AUTH_MODAL = { inspect: inspect, close: function () { hide(false); }, reset: function () { onAuthChange(); } };
   }
 

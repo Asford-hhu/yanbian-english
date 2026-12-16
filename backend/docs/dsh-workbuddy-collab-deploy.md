@@ -163,3 +163,11 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - `applyToDom()`（含读缓存命中）开头清 `.il__auth-hint` 与 `data-kind=auth`，随后写 `AI 生成 · HH:MM` 与 `data-kind=ai`；`showAuthHint()` 幂等条件改为同时检查文本与 `data-kind`，避免被清过角标后补不回来，也不制造 observer 自循环。
 - 语义不变：同一数据快照（`keyOf` = 今天 + 错题数）只尝试一次；401 / no-key / 网络失败 / 无效报告都不解锁，只有 `auth-change` 或数据变化才允许下一轮；缓存命中读缓存不发请求。
 - `intel-ai.js?v=20261215e`。新增 `node verify/intel-ai-auth-change.mjs`：临时静态站 8794 + 可控假后端 3012（`/test/login` 切换 401 ↔ 有效 agent 报告）+ 无头 Chrome 9225，16/16 断言覆盖 401 只提示、登录后恰好一次重试、提示清除与角标、登出再登录重新触发。
+
+## 12. 演示数据下线 + 手机端登录弹窗（2026-12-16）
+
+- 背景：GitHub Pages 站点由 Qoder 临时站同步而来，携带了评委展示用的虚拟演示数据。
+- `demo-seed.js` 原为 207KB 演示样本种子（首次访问自动灌入 `yansbian_study_v1` / `yansbian_mock_exam_v1`，并写 `yansbian_demo_on=1`、`data-demo`、演示条）。重写为 2.7KB 清理器：永久写 `yansbian_demo_off=1`，仅在命中演示标记（`yansbian_demo_on` / `data-demo`）或内容指纹（连续 26 天 2026-11-04 起的打卡串、模考 `CET4-2` ts 1795862087670）时删除演示存档、`sessionStorage.yansbian_demo_purged` 保证只重载一次，由 `app.js` 的 `DEFAULT_STATE` 渲染全 0；**真实学习数据一律保留**。`cloud.js` 的 `isDemo/leaveDemo` 与 `dash-home.js` 的死代码 `?demo=1` 保留但不再生效。
+- `auth-modal.js` 去掉两处 `min-width:721px` 限制；桌面仍监听 `yanbian:panel-open`，手机端新增 `MutationObserver` 观察 `.view.is-active` 的 class 变化作为「进入模块」hook（不改 `app.js` 的 `navigate`）。`onAuthChange` 登出时重置 `activeView`。弹窗 DOM 在两端都注入但默认 hidden；`auth-modal.css` 加 `@media (max-width:720px)` 仅作用于 `.ybam*`：输入框 16px 防 iOS 缩放、`100dvh`/safe-area、`24px 20px` 内边距。
+- `index.html`：`auth-modal.css` 与 `auth-modal.js` 移出桌面条件注入块，`demo-seed.js` / `auth-modal.css` / `auth-modal.js` 统一 `?v=20261216a`，访问用 `?r=20261216a`。
+- 可复现验证 `node verify/mobile-auth-and-demo.mjs`：静态站 8795 + 假后端 3013 + Chrome 9227，手机 375×812 与桌面 1440×900 双视口，26/26 通过，覆盖演示数据归零/真实数据保留/首屏不弹/进模块弹一次/跳过与切模块不重复/登录状态同步且不覆盖本地数据/登出后再弹/桌面回归/零 JS 异常。

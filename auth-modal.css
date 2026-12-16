@@ -1,4 +1,4 @@
-/* auth-modal.css —— 进入模块后弹一次的登录/注册弹窗（仅桌面端注入，手机端零影响） */
+/* auth-modal.css —— 进入模块后弹一次的登录/注册弹窗（桌面 + 手机，仅作用于 .ybam*） */
 .ybam {
   position: fixed;
   inset: 0;
@@ -125,3 +125,25 @@
   cursor: pointer;
 }
 .ybam__later:hover { color: var(--ink); }
+
+/* 手机端适配：只调弹窗自身，不改站点任何布局 */
+@media (max-width: 720px) {
+  .ybam {
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+    align-items: center;
+  }
+  .ybam__card {
+    width: 100%;
+    max-width: 420px;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px));
+    padding: 24px 20px 20px;
+    border-radius: 14px;
+  }
+  .ybam__card h2 { font-size: 1.35rem; }
+  .ybam__note { font-size: .8rem; margin-bottom: 14px; }
+  .ybam__input { font-size: 16px; padding: 11px 12px; } /* iOS 聚焦不缩放 */
+  .ybam__tab { flex: 1; padding: 10px 8px; }
+  .ybam__submit { padding: 12px 14px; font-size: 1rem; }
+  .ybam__close { top: 8px; right: 10px; }
+  .ybam__later { padding: 6px 12px; }
+}

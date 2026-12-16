@@ -63,6 +63,7 @@
 <link rel="stylesheet" href="cloud.css?v=20261215b">
 <link rel="stylesheet" href="admin.css?v=20261215a">
 <link rel="stylesheet" href="dict-pop.css?v=20261130d">
+<link rel="stylesheet" href="auth-modal.css?v=20261216a">
 <!-- 外部 AI 端点：留空则纯本地引擎，不发任何网络请求 -->
 <script>window.YANBIAN_BRIEF_ENDPOINT = window.YANBIAN_BRIEF_ENDPOINT || ''; window.YANBIAN_INTEL_ENDPOINT = window.YANBIAN_INTEL_ENDPOINT || ''; window.YANBIAN_API_BASE = window.YANBIAN_API_BASE || 'https://yanbian-english-backend-production.up.railway.app';</script>
 <!-- 桌面端首屏：仅 ≥721px 注入资源；手机端零请求、零 DOM、零布局影响 -->
@@ -71,7 +72,6 @@
   if (!window.matchMedia || !window.matchMedia('(min-width:721px)').matches) return;
   document.write('<link rel="stylesheet" href="hero-deck.css?v=20261202a">');
   document.write('<link rel="stylesheet" href="hero-graph.css?v=20261202a">');
-  document.write('<link rel="stylesheet" href="auth-modal.css?v=20261215c">');
   document.write('<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}<\/script>');
 })();
 </script>
@@ -246,7 +246,7 @@
      各自到位后自注册渲染器并只补绘当前视图，手机弱网不再等全部数据下载完才出现内容。 -->
 <script src="data.js?v=20261130c" defer></script>
 <script src="theme-mode.js?v=20261130c" defer></script>
-<script src="demo-seed.js?v=20261130c" defer></script>
+<script src="demo-seed.js?v=20261216a" defer></script>
   <script src="lazy-data.js?v=20261201c" defer></script>
   <script src="app.js?v=20261215b" defer></script>
   <script src="cloud.js?v=20261215c" defer></script>
@@ -265,12 +265,13 @@
 <script src="music-view.js?v=20261130c" defer></script>
 <script src="news-view.js?v=20261130c" defer></script>
 <script src="picker.js?v=20261130c" defer></script>
-<!-- 桌面端首屏脚本：仅 ≥721px 注入，defer 顺序与其他脚本一致 -->
+<!-- 桌面端首屏脚本仅 ≥721px 注入；登录弹窗桌面与手机端都加载 -->
 <script>
 (function(){
-  if (!window.matchMedia || !window.matchMedia('(min-width:721px)').matches) return;
-  document.write('<script src="hero-deck.js?v=20261215c" defer><\/script>');
-  document.write('<script src="auth-modal.js?v=20261215c" defer><\/script>');
+  if (window.matchMedia && window.matchMedia('(min-width:721px)').matches) {
+    document.write('<script src="hero-deck.js?v=20261215c" defer><\/script>');
+  }
+  document.write('<script src="auth-modal.js?v=20261216a" defer><\/script>');
 })();
 </script>
 </body>
