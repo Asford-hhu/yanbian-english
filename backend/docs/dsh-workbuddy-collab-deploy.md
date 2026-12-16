@@ -171,3 +171,11 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - `auth-modal.js` 去掉两处 `min-width:721px` 限制；桌面仍监听 `yanbian:panel-open`，手机端新增 `MutationObserver` 观察 `.view.is-active` 的 class 变化作为「进入模块」hook（不改 `app.js` 的 `navigate`）。`onAuthChange` 登出时重置 `activeView`。弹窗 DOM 在两端都注入但默认 hidden；`auth-modal.css` 加 `@media (max-width:720px)` 仅作用于 `.ybam*`：输入框 16px 防 iOS 缩放、`100dvh`/safe-area、`24px 20px` 内边距。
 - `index.html`：`auth-modal.css` 与 `auth-modal.js` 移出桌面条件注入块，`demo-seed.js` / `auth-modal.css` / `auth-modal.js` 统一 `?v=20261216a`，访问用 `?r=20261216a`。
 - 可复现验证 `node verify/mobile-auth-and-demo.mjs`：静态站 8795 + 假后端 3013 + Chrome 9227，手机 375×812 与桌面 1440×900 双视口，26/26 通过，覆盖演示数据归零/真实数据保留/首屏不弹/进模块弹一次/跳过与切模块不重复/登录状态同步且不覆盖本地数据/登出后再弹/桌面回归/零 JS 异常。
+
+## 13. 桌面首屏消失 / 加载慢（2026-12-16）
+
+- 现象：桌面端有时只看到普通概览页、没有 Hero 首屏；即使出现也要等到十几份模块脚本全部执行完才显示。
+- 根因：`index.html` 把所有 `defer` 脚本按顺序列在末尾，`hero-deck.js` 原本排在最后，必须等 `news-data.js` / `app2.js` / `picker.js` 等全部下载执行才挂载；同时 `dash-home.js` 会**覆盖** `RENDERERS.dashboard` 并用 `root.innerHTML` 重写 `#view-dashboard`，因此不能把 `hero-deck.js` 简单提前到 `app.js` 之后——那样 Hero DOM 会被 dash-home 清掉（`vd-ready` 存在但 `.vd-hero` 不存在）。
+- 修复：`hero-deck.js` 注入位置移到 `dash-home.js` **之后**、其余模块脚本之前，版本 bump 到 `?v=20261216b`；`auth-modal.js` 仍留在末尾。这样 Hero 在 dash-home 完成渲染后接管，1.5s 内解除 `vd-boot` 并显示首屏，不必等后面十几份脚本。
+- 诊断方法：CDP 在 1.5s / 4s / 9s 抓 `.vd-hero` 是否存在、`html.vd-boot` / `body.vd-ready` 状态与资源时序；「`vdReady=true` 但 `hero=false`」即典型的渲染器接管顺序错误，不是 CSS 丢失。
+- 回归：`node verify/mobile-auth-and-demo.mjs` 26/26；本地静态站 CDP 在 1.5s 时 `.vd-hero` 1440×900 可见、图谱正常渲染。

@@ -237,6 +237,15 @@
   <script src="app.js?v=20261215b" defer></script>
   <script src="cloud.js?v=20261215c" defer></script>
   <script src="dash-home.js?v=20261130eb" defer></script>
+<!-- 桌面首屏紧跟 dash-home.js 加载：dash-home 会接管 RENDERERS.dashboard 并重写 #view-dashboard，
+     hero-deck 必须在它之后接管，否则首屏 DOM 会被覆盖掉。仍早于其余十几份模块脚本。手机端零请求。 -->
+<script>
+(function(){
+  if (window.matchMedia && window.matchMedia('(min-width:721px)').matches) {
+    document.write('<script src="hero-deck.js?v=20261216b" defer><\/script>');
+  }
+})();
+</script>
 <script src="overlay.js?v=20261130c" defer></script>
 <script src="writing-extra.js?v=20261130c" defer></script>
 <script src="music-data.js?v=20261130c" defer></script>
@@ -251,14 +260,7 @@
 <script src="music-view.js?v=20261130c" defer></script>
 <script src="news-view.js?v=20261130c" defer></script>
 <script src="picker.js?v=20261130c" defer></script>
-<!-- 桌面端首屏脚本仅 ≥721px 注入；登录弹窗桌面与手机端都加载 -->
-<script>
-(function(){
-  if (window.matchMedia && window.matchMedia('(min-width:721px)').matches) {
-    document.write('<script src="hero-deck.js?v=20261215c" defer><\/script>');
-  }
-  document.write('<script src="auth-modal.js?v=20261216a" defer><\/script>');
-})();
-</script>
+<!-- 登录弹窗桌面与手机端都加载；首屏脚本已在 dash-home.js 之后注入，不在这里重复 -->
+<script>document.write('<script src="auth-modal.js?v=20261216a" defer><\/script>');</script>
 </body>
 </html>
