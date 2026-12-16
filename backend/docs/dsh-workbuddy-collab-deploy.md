@@ -176,6 +176,6 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 
 - 现象：桌面端有时只看到普通概览页、没有 Hero 首屏；即使出现也要等到十几份模块脚本全部执行完才显示。
 - 根因：`index.html` 把所有 `defer` 脚本按顺序列在末尾，`hero-deck.js` 原本排在最后，必须等 `news-data.js` / `app2.js` / `picker.js` 等全部下载执行才挂载；同时 `dash-home.js` 会**覆盖** `RENDERERS.dashboard` 并用 `root.innerHTML` 重写 `#view-dashboard`，因此不能把 `hero-deck.js` 简单提前到 `app.js` 之后——那样 Hero DOM 会被 dash-home 清掉（`vd-ready` 存在但 `.vd-hero` 不存在）。
-- 修复：`hero-deck.js` 注入位置移到 `dash-home.js` **之后**、其余模块脚本之前，版本 bump 到 `?v=20261216b`；`auth-modal.js` 仍留在末尾。这样 Hero 在 dash-home 完成渲染后接管，1.5s 内解除 `vd-boot` 并显示首屏，不必等后面十几份脚本。
+- 修复：`hero-deck.js` 注入位置移到 `dash-home.js` **之后**、其余模块脚本之前，版本 bump 到 `?v=20261216b`；同时在桌面条件块里 `preload as=script` 同一 URL，让下载与前面脚本并行、不牺牲接管顺序。`auth-modal.js` 仍留在末尾。这样 Hero 在 dash-home 完成渲染后接管，本地 1.5s 内解除 `vd-boot` 并显示首屏，不必等后面十几份脚本。
 - 诊断方法：CDP 在 1.5s / 4s / 9s 抓 `.vd-hero` 是否存在、`html.vd-boot` / `body.vd-ready` 状态与资源时序；「`vdReady=true` 但 `hero=false`」即典型的渲染器接管顺序错误，不是 CSS 丢失。
 - 回归：`node verify/mobile-auth-and-demo.mjs` 26/26；本地静态站 CDP 在 1.5s 时 `.vd-hero` 1440×900 可见、图谱正常渲染。

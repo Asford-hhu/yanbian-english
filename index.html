@@ -58,6 +58,8 @@
   if (!window.matchMedia || !window.matchMedia('(min-width:721px)').matches) return;
   document.write('<link rel="stylesheet" href="hero-deck.css?v=20261202a">');
   document.write('<link rel="stylesheet" href="hero-graph.css?v=20261202a">');
+  // 脚本必须排在 dash-home.js 之后接管渲染器，但下载可以提前并行，避免首屏等脚本下载
+  document.write('<link rel="preload" as="script" href="hero-deck.js?v=20261216b">');
   document.write('<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}<\/script>');
 })();
 </script>
