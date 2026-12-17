@@ -164,7 +164,7 @@
     var name = v ? (v.getAttribute('data-view') || '') : '';
     if (!name || name === activeView) return;
     activeView = name;
-    if (name !== 'dashboard') onPanelOpen();
+    if (name !== 'dashboard' && name !== 'admin') onPanelOpen();
   }
   function watchView() {
     onViewTick(); // 首屏 dashboard：只记录状态，不弹窗
