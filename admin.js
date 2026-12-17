@@ -951,9 +951,18 @@
     var dbPct = storageTotal > 0 ? share(dbBytes, storageTotal) : 0;
     var walPct = storageTotal > 0 ? Math.max(0, 100 - dbPct) : 0;
     var env = envInfo(service.env);
-    var storageLabel = storageTotal > 0
-      ? '数据库主库 ' + fmtBytes(dbBytes) + '，WAL ' + fmtBytes(walBytes) + '，合计 ' + fmtBytes(storageTotal)
-      : '暂未读取到数据库占用';
+    var vol = d.volume || {};
+    var volTotal = num(vol.totalBytes);
+    var volFree = num(vol.freeBytes);
+    var volUsed = num(vol.usedBytes);
+    // 容量条必须用「卷已用/卷总量」；旧版误用「主库/(主库+WAL)」，两段相加恒为 100%，永远满格
+    var diskPct = volTotal > 0 ? share(volUsed, volTotal) : 0;
+    var diskLabel = volTotal > 0
+      ? '磁盘已用 ' + fmtBytes(volUsed) + ' / 共 ' + fmtBytes(volTotal) + '，剩余 ' + fmtBytes(volFree) + '（' + diskPct.toFixed(1) + '%）'
+      : '暂未读取到磁盘配额，下方仅显示数据库文件构成';
+    var fileLabel = storageTotal > 0
+      ? '数据库文件 主库 ' + fmtBytes(dbBytes) + '、WAL ' + fmtBytes(walBytes) + '，合计 ' + fmtBytes(storageTotal) + '（此为文件构成，相加恒为 100%，非容量占用）'
+      : '暂未读取到数据库文件占用';
     var svc = '<section class="adx-card adx-insight" aria-labelledby="adxSvcTitle">' +
       cardHead('server', 'adxSvcTitle', '服务与存储', (service.name || '管理服务') + ' · 运行与数据占用', tag(env.label, env.tone)) +
       '<div class="adx-card__body">' +
@@ -963,11 +972,21 @@
           '<div class="adx-metric"><span>最大状态版本</span><strong>' + (num(states.maxVersion) > 0 ? 'v' + fmtNum(states.maxVersion) : '—') + '</strong></div>' +
         '</div>' +
         '<div class="adx-storage">' +
-          '<div class="adx-storage__top"><span>数据库占用' + (db.file ? ' · <code title="' + esc(db.file) + '">' + esc(db.file) + '</code>' : '') + '</span><strong>' + esc(fmtBytes(storageTotal)) + '</strong></div>' +
-          '<div class="adx-bar" role="img" aria-label="' + esc(storageLabel) + '">' +
+          '<div class="adx-storage__top"><span>磁盘占用' + (volTotal > 0 ? ' · 数据卷' : ' · 配额未知') + '</span><strong>' + (volTotal > 0 ? esc(diskPct.toFixed(1) + '%') : '—') + '</strong></div>' +
+          '<div class="adx-bar" role="img" aria-label="' + esc(diskLabel) + '">' +
+            (volTotal > 0 ? '<span class="adx-bar__seg adx-bar__seg--db" style="width:' + diskPct.toFixed(2) + '%"></span>' : '') +
+          '</div>' +
+          (volTotal > 0
+            ? '<div class="adx-legend"><span>已用 <strong>' + esc(fmtBytes(volUsed)) + '</strong></span><span>剩余 <strong>' + esc(fmtBytes(volFree)) + '</strong></span><span>共 <strong>' + esc(fmtBytes(volTotal)) + '</strong></span></div>'
+            : '') +
+        '</div>' +
+        '<div class="adx-storage">' +
+          '<div class="adx-storage__top"><span>数据库文件构成' + (db.file ? ' · <code title="' + esc(db.file) + '">' + esc(db.file) + '</code>' : '') + '</span><strong>' + esc(fmtBytes(storageTotal)) + '</strong></div>' +
+          '<div class="adx-bar" role="img" aria-label="' + esc(fileLabel) + '">' +
             (storageTotal > 0 ? '<span class="adx-bar__seg adx-bar__seg--db" style="width:' + dbPct.toFixed(2) + '%"></span><span class="adx-bar__seg adx-bar__seg--wal" style="width:' + walPct.toFixed(2) + '%"></span>' : '') +
           '</div>' +
           '<div class="adx-legend"><span><i class="adx-dot adx-dot--accent" aria-hidden="true"></i>主库 <strong>' + esc(fmtBytes(dbBytes)) + '</strong></span><span><i class="adx-dot adx-dot--wal" aria-hidden="true"></i>WAL <strong>' + esc(fmtBytes(walBytes)) + '</strong></span></div>' +
+          '<p class="adx-storage__note">此条为主库与 WAL 的构成占比，相加恒为 100%，不代表磁盘容量；上方磁盘占用才是真实配额用量。</p>' +
         '</div>' +
       '</div>' +
     '</section>';

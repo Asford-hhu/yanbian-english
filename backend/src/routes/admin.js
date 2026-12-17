@@ -104,10 +104,23 @@ export function adminRouter({ db, config, clientIp }) {
     let walBytes = 0;
     try { dbBytes = fs.statSync(config.dbPath).size; } catch {}
     try { walBytes = fs.statSync(`${config.dbPath}-wal`).size; } catch {}
+    let volumeTotalBytes = 0;
+    let volumeFreeBytes = 0;
+    try {
+      // 取数据库所在卷的真实配额与剩余空间，避免把“主库/WAL 构成比例”误读成容量占用
+      const st = fs.statfsSync(config.dbPath);
+      volumeTotalBytes = st.blocks * st.bsize;
+      volumeFreeBytes = st.bavail * st.bsize;
+    } catch {}
 
     return res.json({
       generatedAt: now,
       service: { name: 'yanbian-backend', env: config.isProd ? 'production' : 'development', uptimeSec: Math.round(process.uptime()) },
+      volume: {
+        totalBytes: volumeTotalBytes,
+        freeBytes: volumeFreeBytes,
+        usedBytes: Math.max(0, volumeTotalBytes - volumeFreeBytes)
+      },
       users: { total: count(userStats.total), newToday: count(newToday), active7d: count(active7) },
       states: {
         total: count(stateStats.total), totalBytes: count(stateStats.totalBytes), avgBytes: Math.round(count(stateStats.avgBytes)),
