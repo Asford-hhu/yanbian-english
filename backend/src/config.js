@@ -78,6 +78,7 @@ export function loadConfig() {
     adminToken: process.env.ADMIN_TOKEN || '',
     sessionTtlMs: intEnv('SESSION_TTL_HOURS', 30 * 24, { min: 1, max: 24 * 90 }) * 3600_000,
     stateMaxBytes: 2 * 1024 * 1024,
+    revisionKeep: intEnv('REVISION_KEEP', 5, { min: 1, max: 100 }),
     jsonBodyBytes: 2 * 1024 * 1024 + 16 * 1024,
     rateLimits: {
       register: { max: intEnv('RATE_REGISTER_MAX', 5), windowMs: intEnv('RATE_REGISTER_WINDOW_SEC', 3600) * 1000 },

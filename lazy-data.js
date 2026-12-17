@@ -15,7 +15,9 @@
     // 听说：扩展包到达后再渲染；面板路径由 hero-deck 的重试循环补绘
     listening: { block: true, files: ['listening-extra.js', 'listening-extra2.js', 'listen-audio.js', 'keypoints-data.js'] },
     // 词汇：3.2MB 词库是启动长任务的最大来源；首页图谱会等待数据，启动后空闲预取
-    vocab: { block: true, files: ['vocab-cet.js', 'vocab-data.js'] }
+    vocab: { block: true, files: ['vocab-cet.js', 'vocab-data.js'] },
+    // 外刊：约 630KB 语料 + 渲染器同批到达；数据必须先执行、视图后才能捕获语料
+    news: { block: true, files: ['news-data.js', 'news-view.js'] }
   };
   var state = {}, done = {}, pending = {};
 
@@ -75,6 +77,28 @@
     else window.addEventListener('load', prefetchVocab, { once: true });
   }
   scheduleVocabPrefetch();
+
+  /* 外刊语料约 630KB，原本是首屏 defer 脚本的一部分，会一直占着 DOMContentLoaded/load。
+     现在移至模块按需加载：用户点“外刊速览”时由 __ybLazy 阻塞加载；空闲时预取一次，
+     让概览的外刊卡也无需等待。网络受限/省流量时不做空闲预取。 */
+  function prefetchNews() {
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (c && (c.saveData || /^(slow-2g|2g)$/.test(c.effectiveType || ''))) return;
+    var go = function () {
+      var Y = window.__YANBIAN__;
+      var cur = '';
+      try { cur = Y && typeof Y.currentView === 'function' ? Y.currentView() : ''; } catch (e) {}
+      // 在概览时让 loader 完成后重绘外刊卡；其他视图静默预取，避免打断当前操作。
+      load('news', cur !== 'dashboard');
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1500 });
+    else setTimeout(go, 900);
+  }
+  function scheduleNewsPrefetch() {
+    if (document.readyState === 'complete') prefetchNews();
+    else window.addEventListener('load', prefetchNews, { once: true });
+  }
+  scheduleNewsPrefetch();
 
   /* 返回 true 表示本次先不渲染（等数据到达后由 refresh 补绘） */
   window.__ybLazy = function (view) {

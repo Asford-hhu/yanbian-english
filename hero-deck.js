@@ -119,7 +119,7 @@
 
     const node = el(`
       <section class="vd-hero" aria-label="首屏">
-        <video class="vd-hero__video" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+        <video class="vd-hero__video" muted loop playsinline preload="none" aria-hidden="true"></video>
         <div class="vd-hero__veil" aria-hidden="true"></div>
         <div class="vd-hero__grain" aria-hidden="true"></div>
 
@@ -175,9 +175,17 @@
     const v = $('.vd-hero__video', node);
     v.muted = true;
     v.addEventListener('error', () => node.classList.add('is-nofilm'));
-    v.src = VIDEO;
-    const p = v.play();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
+    /* 背景视频体积约 1.4MB：首屏关键期不下载，等接管完成 + 浏览器空闲再惰性加载，
+       避免和其他首屏脚本/样式抢带宽导致白屏或延迟。渐变背景(.vd-hero__veil / .is-nofilm)
+       会先顶上，视频到位后自然显现。 */
+    const loadFilm = () => {
+      if (!v.isConnected || v.src) return;
+      v.src = VIDEO;
+      const p = v.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(loadFilm, { timeout: 1200 });
+    else setTimeout(loadFilm, 600);
     return node;
   }
 
@@ -339,7 +347,7 @@
   }
   function syncHeroVideo() {
     const v = heroVideoEl();
-    if (!v) return;
+    if (!v || !v.src) return; // 惰性加载尚未设 src 时不触发 play，避免空源播放
     if (!document.hidden && !panelOpen && !fsOpen && !graphHeld) {
       if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
     } else if (!v.paused) {

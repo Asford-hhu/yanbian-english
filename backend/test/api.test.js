@@ -197,6 +197,30 @@ test('状态读取 / 保存 / 版本冲突 409 / 导出', async (t) => {
   assert.equal(dump.state.theme, 'light');
 });
 
+test('状态保存只保留最近 REVISION_KEEP 份快照，当前状态不受影响', async (t) => {
+  const ctx = await setup({ configPatch: { revisionKeep: 2 } });
+  t.after(() => ctx.close());
+  const cookie = await registerAndLogin(t, ctx, 'retention');
+
+  let version = 0;
+  for (let i = 1; i <= 6; i++) {
+    const res = await ctx.req('/api/state', {
+      method: 'PUT', cookie,
+      body: { baseVersion: version, state: { n: i, note: 'x'.repeat(4096) } }
+    });
+    assert.equal(res.status, 200);
+    version = (await res.json()).version;
+  }
+  const rows = ctx.db.prepare('SELECT version, state_json FROM state_revisions ORDER BY version DESC').all();
+  assert.deepEqual(rows.map((r) => r.version), [6, 5]);
+  assert.equal(JSON.parse(rows[0].state_json).n, 6);
+
+  const current = await (await ctx.req('/api/state', { cookie })).json();
+  assert.equal(current.version, 6);
+  assert.equal(current.state.n, 6);
+  assert.equal(current.state.note.length, 4096);
+});
+
 test('状态体超过 2MB 返回 413', async (t) => {
   const ctx = await setup();
   t.after(() => ctx.close());

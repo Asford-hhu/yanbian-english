@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { stateUpdateSchema, formatZodError } from '../lib/validate.js';
+import { normalizeKeep } from '../lib/revisions.js';
 import { defaultState } from '../db.js';
 
 function mergeState(stored) {
@@ -59,6 +60,15 @@ export function stateRouter({ db, config, logger, clientIp }) {
         if (result.changes !== 1) throw Object.assign(new Error('conflict'), { status: 409 });
         db.prepare('INSERT INTO state_revisions (user_id, version, state_json, created_at) VALUES (?, ?, ?, ?)')
           .run(req.user.id, nextVersion, serialized, now);
+        // 每次保存都会生成一份全量快照；只保留最近几份，避免历史版本无限占满卷。
+        // user_state 始终保存最新状态，裁剪 state_revisions 不影响当前学习数据。
+        const keepRevisions = normalizeKeep(config.revisionKeep);
+        db.prepare(`
+          DELETE FROM state_revisions
+          WHERE user_id = ? AND id NOT IN (
+            SELECT id FROM state_revisions WHERE user_id = ? ORDER BY version DESC LIMIT ?
+          )
+        `).run(req.user.id, req.user.id, keepRevisions);
         db.prepare('INSERT INTO audit_log (created_at, actor, action, detail, ip) VALUES (?, ?, ?, ?, ?)')
           .run(now, req.user.id, 'state.save', `v${nextVersion}`, clientIp(req));
       })();

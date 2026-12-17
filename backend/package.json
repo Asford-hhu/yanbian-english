@@ -11,7 +11,8 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
-    "migrate": "node src/migrate.js"
+    "migrate": "node src/migrate.js",
+    "prune:revisions": "node scripts/prune-revisions.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
