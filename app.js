@@ -355,6 +355,14 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', S.theme);
   }
+  /* 主题首要事实来源是 <head> 早期脚本解析后的 <html data-theme>。
+     首次 init 先接纳它，再 apply/save，避免默认 dark 覆盖系统浅色或
+     把错误主题写进学习状态；无 DOM 提示时按系统偏好兜底。 */
+  function adoptResolvedTheme() {
+    const t = document.documentElement.getAttribute('data-theme');
+    if (t === 'light' || t === 'dark') { S.theme = t; return; }
+    S.theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
   function toggleTheme() {
     S.theme = S.theme === 'dark' ? 'light' : 'dark';
     save(); applyTheme();
@@ -879,6 +887,7 @@
   function init() {
     if (inited) return;
     inited = true;
+    adoptResolvedTheme();
     applyTheme();
     initVoices();
     updateChrome();

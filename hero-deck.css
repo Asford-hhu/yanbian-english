@@ -679,6 +679,6 @@
     backdrop-filter: none !important;
   }
   /* 去掉模糊后把几处偏透的底补实一点，避免文字压在视频上看不清 */
-  .vd-panel__sheet { background-color: rgba(20, 15, 40, .975); }
-  .spine { background-color: rgba(20, 16, 40, .96); }
+  :root[data-theme="dark"] .vd-panel__sheet { background-color: rgba(20, 15, 40, .975); }
+  :root[data-theme="dark"] .spine { background-color: rgba(20, 16, 40, .96); }
 }

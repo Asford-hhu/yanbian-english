@@ -1,455 +1,147 @@
 /* ===========================================================================
-   glass-refine.css — 砚边「纸感清透 · Daylight Frost」玻璃材质覆写层
-   作用范围：概览 .dh*（仅 light）/ 研习 #view-study .card* / 管理面板 .adx*。
-   m01448：概览所有覆写只在 :root[data-theme="light"] 下生效，dark 概览完全还原原站。
-   只改表现层：环境底、玻璃表面、字体颜色、hover/入场、无障碍回退。
-   不改 HTML 文案、数据、业务逻辑、其他学习模块。最后加载（document.write 注入之后）。
+   glass-refine.css — 砚边「Daylight Frost」卡片表面层
+   范围：仅浅色模式下的既有圆角卡片表面
+         （概览 .dh-card / .dh-act、研习 .card、管理 .adx-card）。
+   只改表面：背景、描边、轻阴影、内高光与桌面端 12px 模糊。
+   背景、布局、字色 token、圆角、表格、深色模式全部保持原站；
+   无新增伪元素、无动画、无脚本。放在 hero-deck.css / hero-graph.css 注入之后最后加载。
    =========================================================================== */
 
-:root {
-  --gx-fill-top: rgba(255, 255, 255, .63);
-  --gx-fill-bottom: rgba(255, 255, 255, .39);
-  --gx-fill-strong-top: rgba(255, 255, 255, .70);
-  --gx-fill-strong-bottom: rgba(255, 255, 255, .60);
-  --gx-blur: 18px;
-  --gx-blur-strong: 22px;
-  --gx-sat: 128%;
-  --gx-rim: rgba(255, 255, 255, .82);
-  --gx-line: rgba(56, 74, 104, .13);
-  --gx-line-strong: rgba(56, 74, 104, .22);
-  --gx-shadow: 0 22px 52px -34px rgba(31, 45, 76, .38), 0 2px 8px rgba(31, 45, 76, .05);
-  --gx-shadow-soft: 0 14px 34px -26px rgba(31, 45, 76, .30), 0 1px 6px rgba(31, 45, 76, .04);
-  --gx-ink: #17203a;
-  --gx-ink-2: rgba(23, 32, 58, .72);
-  --gx-ink-3: #5d677d;
-  --gx-accent: #6a48e0;
-  --gx-accent-deep: #5840bb;
-  --gx-mint: #2f7d74;
-  --gx-mx: 50%;
-  --gx-my: 0%;
-  --gx-spec: 0;
-}
-:root[data-theme="dark"] {
-  --gx-fill-top: rgba(28, 32, 56, .62);
-  --gx-fill-bottom: rgba(22, 26, 48, .58);
-  --gx-fill-strong-top: rgba(30, 34, 58, .72);
-  --gx-fill-strong-bottom: rgba(24, 28, 50, .68);
-  --gx-rim: rgba(255, 255, 255, .22);
-  --gx-line: rgba(255, 255, 255, .12);
-  --gx-line-strong: rgba(255, 255, 255, .22);
-  --gx-shadow: 0 20px 48px -30px rgba(0, 0, 0, .66), 0 1px 6px rgba(0, 0, 0, .30);
-  --gx-shadow-soft: 0 12px 30px -24px rgba(0, 0, 0, .58);
-  --gx-ink: #eef1ff;
-  --gx-ink-2: rgba(238, 241, 255, .76);
-  --gx-ink-3: #a7b0c8;
-  --gx-accent: #a78bfa;
-  --gx-accent-deep: #c4b5fd;
-  --gx-mint: #7fd1c4;
+:root[data-theme="light"] {
+  /* 表面：单一白色透明度（无渐变、无色相） */
+  --frost-fill: rgba(255, 255, 255, .60);
+  --frost-fill-hover: rgba(255, 255, 255, .68);
+  --frost-fill-active: rgba(255, 255, 255, .54);
+  --frost-fill-mobile: rgba(255, 255, 255, .82);
+  --frost-fill-solid: rgba(255, 255, 255, .94);
+  /* 介质 */
+  --frost-blur: 12px;
+  /* 轮廓（中性） */
+  --frost-border: rgba(255, 255, 255, .72);
+  --frost-highlight: rgba(255, 255, 255, .86);
+  --frost-ring: rgba(56, 74, 104, .06);
+  --frost-shadow: 0 10px 28px -22px rgba(31, 45, 76, .30);
+  /* 动效 */
+  --frost-duration: .14s;
 }
 
-/* ---------------------------------------------------------------------------
-   1. 环境底：仅研习/管理视图（不涉及概览，light+dark 均生效）
-   --------------------------------------------------------------------------- */
-@supports selector(body:has(#view-study.is-active)) {
-  body:has(#view-study.is-active) #view-study::before,
-  body:has(#view-admin.is-active) #view-admin::before {
-    content: '';
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      radial-gradient(46% 40% at 8% 4%, rgba(255, 236, 205, .42), transparent 70%),
-      radial-gradient(44% 42% at 90% 8%, rgba(174, 222, 213, .30), transparent 72%),
-      radial-gradient(50% 46% at 78% 94%, rgba(170, 203, 238, .26), transparent 72%),
-      radial-gradient(40% 38% at 2% 98%, rgba(126, 112, 214, .10), transparent 72%),
-      linear-gradient(156deg, #f6f3ec 0%, #ecf3f2 52%, #e9f0f8 100%);
-  }
-  body:has(#view-admin.is-active) #view-admin::before { z-index: -2; }
-  :root[data-theme="dark"] body:has(#view-study.is-active) #view-study::before,
-  :root[data-theme="dark"] body:has(#view-admin.is-active) #view-admin::before {
-    background:
-      radial-gradient(46% 40% at 8% 4%, rgba(120, 96, 190, .16), transparent 70%),
-      radial-gradient(44% 42% at 90% 8%, rgba(70, 130, 150, .15), transparent 72%),
-      radial-gradient(50% 46% at 78% 94%, rgba(70, 96, 160, .16), transparent 72%),
-      linear-gradient(156deg, #141827 0%, #12182b 52%, #101525 100%);
-  }
-}
-
-/* ===========================================================================
-   2. 研习 + 管理面板玻璃（light + dark 均生效，原样保留）
-   =========================================================================== */
-#view-study .card,
-.adx .adx-card,
-.adx .adx-topbar,
-.adx-gate {
-  background: linear-gradient(148deg, var(--gx-fill-top), var(--gx-fill-bottom)) !important;
-  -webkit-backdrop-filter: blur(var(--gx-blur)) saturate(var(--gx-sat));
-  backdrop-filter: blur(var(--gx-blur)) saturate(var(--gx-sat));
-  border: 1px solid var(--gx-rim) !important;
+/* 1. 无色磨砂表面：只作用于元素自身；圆角、内边距、字色、overflow 继承原站 */
+:root[data-theme="light"] .dh .dh-card,
+:root[data-theme="light"] .dh .dh-act,
+:root[data-theme="light"] #view-study .card,
+:root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+  background-color: var(--frost-fill) !important;
+  background-image: none !important;
+  background-clip: padding-box;
+  border-color: var(--frost-border) !important;
   box-shadow:
-    var(--gx-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, .90),
-    inset 0 0 0 1px var(--gx-line),
-    inset 0 -1px 0 rgba(255, 255, 255, .35) !important;
+    inset 0 1px 0 var(--frost-highlight),
+    0 0 0 1px var(--frost-ring),
+    var(--frost-shadow) !important;
+  isolation: isolate;
 }
-:root[data-theme="dark"] #view-study .card,
-:root[data-theme="dark"] .adx .adx-card,
-:root[data-theme="dark"] .adx .adx-topbar,
-:root[data-theme="dark"] .adx-gate {
-  box-shadow:
-    var(--gx-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, .14),
-    inset 0 0 0 1px var(--gx-line) !important;
-}
-.adx .adx-kpi,
-.adx .adx-listcard,
-.adx .adx-insight,
-.adx .adx-tablewrap {
-  background: linear-gradient(148deg, var(--gx-fill-strong-top), var(--gx-fill-strong-bottom)) !important;
-  -webkit-backdrop-filter: blur(var(--gx-blur-strong)) saturate(var(--gx-sat));
-  backdrop-filter: blur(var(--gx-blur-strong)) saturate(var(--gx-sat));
-}
-.adx .adx-kpi::before,
-#view-study .card.daily-note::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 14%;
-  right: 14%;
-  height: 1px;
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--gx-rim), transparent);
-  opacity: .9;
-}
-:root[data-theme="dark"] .adx .adx-kpi::before,
-:root[data-theme="dark"] #view-study .card.daily-note::before { opacity: .34; }
-#view-study .card { position: relative; }
-#view-study .card::after,
-.adx .adx-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  opacity: var(--gx-spec);
-  transition: opacity .2s ease;
-  background: radial-gradient(420px circle at var(--gx-mx) var(--gx-my), rgba(255, 255, 255, .85), transparent 44%);
-}
-:root[data-theme="dark"] #view-study .card::after,
-:root[data-theme="dark"] .adx .adx-card::after {
-  background: radial-gradient(420px circle at var(--gx-mx) var(--gx-my), rgba(255, 255, 255, .30), transparent 44%);
-}
-#view-study .card > *, .adx .adx-card > * { position: relative; z-index: 1; }
 
-/* 研习专用 */
-#view-study .card.daily-note { background: linear-gradient(150deg, rgba(255, 252, 245, .68), rgba(255, 255, 255, .50)) !important; }
-:root[data-theme="dark"] #view-study .card.daily-note { background: linear-gradient(150deg, rgba(34, 34, 54, .66), rgba(26, 30, 50, .60)) !important; }
-#view-study .path-table thead th {
-  background: rgba(56, 74, 104, .045) !important;
-  color: var(--gx-ink-2) !important;
-  font-weight: 600;
-  letter-spacing: .01em;
+/* 2. 桌面端 12px 轻模糊：只给正文卡；快捷卡背后是平滑 .dh 面板，不挂 blur；
+      研习表格外包卡保留自身内联横向滚动，这里不写任何 overflow */
+:root[data-theme="light"] .dh .dh-card,
+:root[data-theme="light"] #view-study .card,
+:root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+  -webkit-backdrop-filter: blur(var(--frost-blur)) !important;
+  backdrop-filter: blur(var(--frost-blur)) !important;
 }
-:root[data-theme="dark"] #view-study .path-table thead th { background: rgba(255, 255, 255, .035) !important; }
-#view-study .path-table tbody tr { transition: background-color .17s ease; }
-#view-study .path-table td { color: var(--gx-ink-2) !important; line-height: 1.6; }
-#view-study .path-table td strong { color: var(--gx-ink) !important; }
 
-/* 管理面板专用 */
-.adx {
-  --adx-ink: var(--gx-ink);
-  --adx-ink-2: var(--gx-ink-2);
-  --adx-ink-3: var(--gx-ink-3);
-  --adx-border: var(--gx-line);
-  --adx-border-strong: var(--gx-line-strong);
-  --adx-hi: var(--gx-rim);
+/* 3. 概览快捷卡：中性磨砂白卡面；仅图标保留原语义色，去掉彩色方块底；
+      标题/徽标/箭头中性化，徽标轻透明中性底；不写字号/内边距/行高 */
+:root[data-theme="light"] .dh .dh-act {
+  transition: background-color var(--frost-duration) ease, border-color var(--frost-duration) ease;
 }
-.adx-tablewrap { border: 1px solid var(--gx-line) !important; border-radius: 18px; overflow: hidden; }
-.adx .adx-table thead th {
-  background: rgba(56, 74, 104, .045) !important;
-  color: var(--gx-ink-2) !important;
-  font-variant-numeric: tabular-nums;
+:root[data-theme="light"] .dh .dh-act::after {
+  content: none !important;
 }
-:root[data-theme="dark"] .adx .adx-table thead th { background: rgba(255, 255, 255, .035) !important; }
-.adx .adx-table tbody tr { transition: background-color .17s ease; }
-.adx .adx-table td { color: var(--gx-ink-2) !important; }
-.adx .adx-table td strong, .adx .adx-table td b { color: var(--gx-ink) !important; }
-.adx-kpi__value strong { color: var(--gx-ink) !important; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.018em; }
-.adx-kpi__sub, .adx-kpi__value span { color: var(--gx-ink-2) !important; }
-.adx-tab.is-active { background: linear-gradient(180deg, rgba(106, 72, 224, 0), rgba(106, 72, 224, .12)) !important; }
-/* 吸顶工具条(sticky top:16)与 tab 区下方，给内容标题留安全上边距，避免"运行总览"被切 */
-#view-admin .adx-main { scroll-margin-top: 96px; }
-#view-admin .adx-pagehead { scroll-margin-top: 96px; }
-
-/* ===========================================================================
-   3. 概览 Daylight Frost —— 全部仅 light；dark 不施加任何覆盖（还原原站）
-   =========================================================================== */
-:root[data-theme="light"] .dh {
-  --dh-ink: var(--gx-ink);
-  --dh-ink-2: var(--gx-ink-2);
-  --dh-ink-3: var(--gx-ink-3);
-  --dh-line: var(--gx-line);
-  --dh-line-2: var(--gx-line-strong);
-  background:
-    radial-gradient(52% 42% at 6% 0%, rgba(255, 236, 205, .50), transparent 68%),
-    radial-gradient(48% 44% at 94% 6%, rgba(174, 222, 213, .34), transparent 70%),
-    radial-gradient(52% 48% at 80% 96%, rgba(170, 203, 238, .30), transparent 72%),
-    radial-gradient(38% 34% at 0% 100%, rgba(126, 112, 214, .10), transparent 72%),
-    linear-gradient(156deg, #f7f4ed 0%, #edf4f2 52%, #eaf1f9 100%) !important;
-}
-/* 玻璃表面：渐变填充 + 18px blur + 白色内沿 + 发丝描边 + 弥散投影（真实 computed blur） */
-:root[data-theme="light"] .dh-card {
-  position: relative;
-  color: var(--dh-ink);
-  background: linear-gradient(148deg, rgba(255, 255, 255, .54), rgba(255, 255, 255, .34)) !important;
-  -webkit-backdrop-filter: blur(var(--gx-blur)) saturate(var(--gx-sat)) !important;
-  backdrop-filter: blur(var(--gx-blur)) saturate(var(--gx-sat)) !important;
-  border: 1px solid var(--gx-rim) !important;
-  box-shadow:
-    var(--gx-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, .90),
-    inset 0 0 0 1px var(--gx-line),
-    inset 0 -1px 0 rgba(255, 255, 255, .35) !important;
-}
-:root[data-theme="light"] .dh-card::after {
-  content: '';
-  position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  border-radius: inherit; opacity: var(--gx-spec); transition: opacity .2s ease;
-  background: radial-gradient(420px circle at var(--gx-mx) var(--gx-my), rgba(255, 255, 255, .85), transparent 44%);
-}
-:root[data-theme="light"] .dh-card > * { position: relative; z-index: 1; }
-:root[data-theme="light"] .dh-verdict,
-:root[data-theme="light"] .dh-brief__sheet {
-  background: linear-gradient(148deg, rgba(255, 255, 255, .64), rgba(255, 255, 255, .48)) !important;
-  -webkit-backdrop-filter: blur(var(--gx-blur-strong)) saturate(var(--gx-sat));
-  backdrop-filter: blur(var(--gx-blur-strong)) saturate(var(--gx-sat));
-}
-:root[data-theme="light"] .dh-verdict::before {
-  content: ''; position: absolute; top: 0; left: 14%; right: 14%; height: 1px;
-  pointer-events: none; opacity: .9;
-  background: linear-gradient(90deg, transparent, var(--gx-rim), transparent);
-}
-:root[data-theme="light"] .dh-speak {
-  background: linear-gradient(148deg, rgba(214, 240, 236, .66), rgba(226, 238, 250, .52)) !important;
-}
-:root[data-theme="light"] .dh-verdict__t,
-:root[data-theme="light"] .adx-kpi__value strong { font-variant-numeric: tabular-nums; letter-spacing: -.018em; }
-:root[data-theme="light"] .dh-verdict__t { font-weight: 600; }
-:root[data-theme="light"] .dh-lab,
-:root[data-theme="light"] .dh-top__when,
-:root[data-theme="light"] .dh-speak__tag { letter-spacing: .01em; }
-
-/* 概览快捷卡：统一中性玻璃；语义色只在 30px 图标一处（低饱和），顶线/徽标/字全中性 */
-:root[data-theme="light"] .dh-act {
-  position: relative;
-  min-height: 62px;
-  border-color: var(--gx-line) !important;
-  background: linear-gradient(150deg, rgba(255, 255, 255, .60), rgba(255, 255, 255, .44)) !important;
-  -webkit-backdrop-filter: blur(8px) saturate(120%);
-  backdrop-filter: blur(8px) saturate(120%);
-  box-shadow: var(--gx-shadow-soft), inset 0 1px 0 rgba(255, 255, 255, .8) !important;
-  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
-}
-/* 顶线中性（覆盖 bundle-c 容器查询里 ::after 的彩色 3px 顶线） */
-:root[data-theme="light"] .dh-act::after {
-  content: '';
-  position: absolute; inset: 0 0 auto 0; height: 3px;
-  border-radius: 3px 3px 0 0;
-  background: linear-gradient(90deg, transparent, var(--gx-line-strong), transparent) !important;
-  opacity: .55 !important;
-  pointer-events: none;
-}
-/* 图标：30px 保留低饱和语义色，去彩色方块底 */
-:root[data-theme="light"] .dh-act__ic {
-  color: color-mix(in srgb, var(--c, var(--gx-accent)) 60%, var(--dh-ink)) !important;
+:root[data-theme="light"] .dh .dh-act__ic {
   background: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
 }
-/* 标题墨蓝 15/600（覆盖容器查询 color-mix(--c 74%) 彩色字） */
-:root[data-theme="light"] .dh-act__t {
-  color: var(--dh-ink) !important;
-  font-size: 15px; font-weight: 600; letter-spacing: .01em;
-}
-/* 说明徽标：中性轻底 + justify-self:start 不撑满（覆盖容器查询彩色药丸） */
-:root[data-theme="light"] .dh-act__n {
-  color: var(--dh-ink-3) !important;
-  font-size: 11.5px; font-variant-numeric: tabular-nums;
-  background: rgba(56, 74, 104, .06) !important;
+:root[data-theme="light"] .dh .dh-act__t { color: var(--dh-ink) !important; }
+:root[data-theme="light"] .dh .dh-act__n {
+  color: var(--dh-ink-2) !important;
+  background-color: rgba(56, 74, 104, .06) !important;
   background-image: none !important;
-  padding: 2px 7px !important;
-  border-radius: 999px !important;
   justify-self: start;
 }
-/* 箭头墨蓝（覆盖容器查询 color-mix(--c 80%) 彩色箭头） */
-:root[data-theme="light"] .dh-act__go { color: var(--dh-ink-3) !important; }
-:root[data-theme="light"] .dh-act:hover .dh-act__go { color: var(--dh-ink) !important; }
-
-/* brief 浮层（light）：更高不透明度确保可读 */
-:root[data-theme="light"] .dh-brief__sheet {
-  background: linear-gradient(150deg, rgba(250, 251, 255, .94), rgba(240, 246, 249, .90)) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(130%);
-  backdrop-filter: blur(24px) saturate(130%);
-  border: 1px solid var(--gx-rim) !important;
-  box-shadow: var(--gx-shadow), inset 0 1px 0 rgba(255, 255, 255, .95) !important;
-}
-:root[data-theme="light"] .dh-brief__sheet > * { position: relative; z-index: 1; }
-
-/* 概览交互（仅 light）：入场一次 + hover 统一浅墨蓝 wash + 焦点 */
-@keyframes gxFrostIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-:root[data-theme="light"] .dh-card { animation: gxFrostIn 420ms cubic-bezier(.22, 1, .36, 1) both; }
-:root[data-theme="light"] .dh-card:nth-child(2) { animation-delay: 50ms; }
-:root[data-theme="light"] .dh-card:nth-child(3) { animation-delay: 100ms; }
-:root[data-theme="light"] .dh-card:nth-child(4) { animation-delay: 150ms; }
-:root[data-theme="light"] .dh-card:nth-child(5) { animation-delay: 200ms; }
-:root[data-theme="light"] .dh-card:nth-child(6) { animation-delay: 240ms; }
-
-@keyframes gxFrostInStudy {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
-#view-study .card,
-.adx .adx-kpi,
-.adx .adx-insight,
-.adx .adx-feedcard,
-.adx .adx-listcard { animation: gxFrostInStudy 420ms cubic-bezier(.22, 1, .36, 1) both; }
-#view-study .card:nth-child(2), .adx .adx-kpi:nth-child(2) { animation-delay: 50ms; }
-#view-study .card:nth-child(3), .adx .adx-kpi:nth-child(3) { animation-delay: 100ms; }
-.adx .adx-kpi:nth-child(4) { animation-delay: 150ms; }
+:root[data-theme="light"] .dh .dh-act__go { color: var(--dh-ink-3) !important; }
 
 @media (hover: hover) and (pointer: fine) {
-  :root[data-theme="light"] .dh-act:hover {
-    background: linear-gradient(150deg, rgba(56, 74, 104, .075), rgba(56, 74, 104, .045)) !important;
-    border-color: var(--gx-line-strong) !important;
-    box-shadow: var(--gx-shadow-soft), inset 0 1px 0 rgba(255, 255, 255, .72) !important;
-    transform: translateY(-1px);
+  :root[data-theme="light"] .dh .dh-act:hover {
+    background-color: var(--frost-fill-hover) !important;
+    border-color: rgba(255, 255, 255, .86) !important;
   }
-  :root[data-theme="light"] .dh-act:active { transform: scale(.992); }
-  :root[data-theme="light"] .dh-act:hover .dh-act__go { transform: translateX(2px); color: var(--dh-ink) !important; }
-  :root[data-theme="light"] .dh-act__go { transition: transform .18s ease, color .18s ease; }
-  .adx .adx-kpi:hover {
-    border-color: var(--gx-rim) !important;
-    box-shadow: var(--gx-shadow), inset 0 1px 0 rgba(255, 255, 255, .92) !important;
-    transform: translateY(-1px);
-  }
-  .adx .adx-table tbody tr:hover,
-  #view-study .path-table tbody tr:hover { background: rgba(56, 74, 104, .04); }
-  :root[data-theme="dark"] .adx .adx-table tbody tr:hover,
-  :root[data-theme="dark"] #view-study .path-table tbody tr:hover { background: rgba(255, 255, 255, .035); }
 }
-:root[data-theme="light"] .dh-card,
-:root[data-theme="light"] .dh-act,
-#view-study .card,
-.adx .adx-card, .adx .adx-tab, .adx .adx-topbar button { transition-property: background-color, border-color, box-shadow, transform; }
-
-/* 焦点（概览仅 light；研习/管理 light+dark）：2px 墨蓝 outline + 2px offset */
-:root[data-theme="light"] .dh button:focus-visible,
-:root[data-theme="light"] .dh a:focus-visible,
-#view-study button:focus-visible, #view-study a:focus-visible,
-.adx button:focus-visible, .adx input:focus-visible, .adx select:focus-visible, .adx a:focus-visible {
-  outline: 2px solid #2b4a9b !important;
-  outline-offset: 2px !important;
+:root[data-theme="light"] .dh .dh-act:active {
+  background-color: var(--frost-fill-active) !important;
 }
-:root[data-theme="dark"] #view-study button:focus-visible,
-:root[data-theme="dark"] #view-study a:focus-visible,
-:root[data-theme="dark"] .adx button:focus-visible, :root[data-theme="dark"] .adx input:focus-visible,
-:root[data-theme="dark"] .adx select:focus-visible, :root[data-theme="dark"] .adx a:focus-visible {
-  outline-color: #cfe0ff !important;
+:root[data-theme="light"] .dh .dh-act:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
 }
 
-/* ---------------------------------------------------------------------------
-   4. 手机端排版收敛（≤720px）：字号/内边距/KPI 收敛、触控≥44、blur 限主容器
-   --------------------------------------------------------------------------- */
-@media (max-width: 720px) {
-  /* 移动端 backdrop-filter 只保留 3-4 个主容器 8px 轻模糊 */
-  :root[data-theme="light"] .dh-verdict,
-  :root[data-theme="light"] .dh-brief__sheet,
-  #view-study .card.daily-note,
-  .adx-gate {
-    -webkit-backdrop-filter: blur(8px) saturate(120%) !important;
-    backdrop-filter: blur(8px) saturate(120%) !important;
-  }
-  :root[data-theme="light"] .dh-card {
-    -webkit-backdrop-filter: blur(8px) saturate(120%) !important;
-    backdrop-filter: blur(8px) saturate(120%) !important;
-  }
-  /* 小 chips 不用 blur */
-  :root[data-theme="light"] .dh-act,
-  .adx .adx-kpi, .adx .adx-listcard, .adx .adx-tablewrap { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  :root[data-theme="light"] .dh-card,
-  #view-study .card, .adx .adx-card { animation-duration: 320ms; }
-
-  /* 概览：卡片间距/内边距收敛，标题与 KPI 不撑满屏 */
-  :root[data-theme="light"] .dh-act { min-height: 48px; padding: 6px 8px !important; }
-  :root[data-theme="light"] .dh-act__ic { width: 24px !important; height: 24px !important; }
-  :root[data-theme="light"] .dh-act__t { font-size: 13px !important; }
-  :root[data-theme="light"] .dh-act__n { font-size: 10px !important; padding: 1px 5px !important; }
-  :root[data-theme="light"] .dh-verdict__t { font-size: clamp(16px, 4.6vw, 19px) !important; }
-  :root[data-theme="light"] .dh-verdict__stats b { font-size: clamp(16px, 4.8vw, 20px) !important; }
-
-  /* 管理面板：KPI 数字收敛，主要触控按钮 ≥44，小按钮仅保留原尺寸避免臃肿 */
-  .adx-kpi__value strong { font-size: clamp(19px, 5.4vw, 24px) !important; }
-  .adx .adx-pagehead h2 { font-size: 18px !important; }
-}
-@media (max-width: 380px) {
-  /* 日期与 pills 整齐换行：日期独占一行不换行，避免「晚上好」被断字（仅浅色，dark 保持原站） */
-  :root[data-theme="light"] .dh-top { flex-wrap: wrap; row-gap: 6px; }
-  :root[data-theme="light"] .dh-top__when { flex: 1 1 100%; white-space: nowrap; font-size: 11px; }
-  :root[data-theme="light"] .dh-top__right { margin-left: auto; }
-  :root[data-theme="light"] .dh-act { padding: 5px 6px !important; }
-  :root[data-theme="light"] .dh-act__t { font-size: 12.5px !important; }
-  :root[data-theme="light"] .dh-act__n { font-size: 9.5px !important; }
-  .adx-kpi__value strong { font-size: 18px !important; }
-}
-
-/* ---------------------------------------------------------------------------
-   5. 无障碍回退：reduced motion / transparency / contrast more
-   --------------------------------------------------------------------------- */
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme="light"] .dh-card,
-  #view-study .card, .adx .adx-kpi, .adx .adx-insight,
-  .adx .adx-feedcard, .adx .adx-listcard { animation: none !important; }
-  :root[data-theme="light"] .dh-card::after,
-  #view-study .card::after, .adx .adx-card::after { display: none !important; }
-  :root[data-theme="light"] .dh-act,
-  .adx .adx-kpi:hover { transition: none !important; transform: none !important; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="light"] .dh-card,
-  :root[data-theme="light"] .dh-verdict,
-  :root[data-theme="light"] .dh-brief__sheet,
-  :root[data-theme="light"] .dh-act,
-  #view-study .card, #view-study .card.daily-note,
-  .adx .adx-card, .adx .adx-topbar, .adx-gate,
-  .adx .adx-kpi, .adx .adx-listcard, .adx .adx-insight, .adx .adx-tablewrap {
-    background: #ffffff !important;
-    background-image: none !important;
+/* 4. 浅色回退与无障碍（不改任何字色 token；深色零规则） */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="light"] .dh .dh-card,
+  :root[data-theme="light"] .dh .dh-act,
+  :root[data-theme="light"] #view-study .card,
+  :root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+    background-color: var(--frost-fill-solid) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    box-shadow: 0 1px 3px rgba(31, 45, 76, .12) !important;
+    border-color: rgba(56, 74, 104, .14) !important;
   }
-  :root[data-theme="dark"] #view-study .card,
-  :root[data-theme="dark"] #view-study .card.daily-note,
-  :root[data-theme="dark"] .adx .adx-card,
-  :root[data-theme="dark"] .adx-gate,
-  :root[data-theme="dark"] .adx .adx-kpi {
-    background: #1b1f36 !important;
-    background-image: none !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, .4) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="light"] .dh .dh-act {
+    transition: none !important;
+  }
+}
+@media (max-width: 720px) {
+  :root[data-theme="light"] .dh .dh-card,
+  :root[data-theme="light"] .dh .dh-act,
+  :root[data-theme="light"] #view-study .card,
+  :root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--frost-fill-mobile) !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="light"] .dh .dh-card,
+  :root[data-theme="light"] .dh .dh-act,
+  :root[data-theme="light"] #view-study .card,
+  :root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+    background-color: #ffffff !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    border-color: rgba(56, 74, 104, .14) !important;
   }
 }
 @media (prefers-contrast: more) {
-  :root[data-theme="light"] .dh-card,
-  #view-study .card, .adx .adx-card, .adx .adx-topbar, .adx-gate {
+  :root[data-theme="light"] .dh .dh-card,
+  :root[data-theme="light"] .dh .dh-act,
+  :root[data-theme="light"] #view-study .card,
+  :root[data-theme="light"] #view-admin .adx-card:not(.adx-skel-list):not(.adx-skel-kpi):not(.adx-skel-insight):not(.adx-skel-feed) {
+    background-color: #ffffff !important;
     border-color: rgba(56, 74, 104, .38) !important;
+    box-shadow: 0 0 0 1px var(--frost-ring) !important;
   }
-  :root[data-theme="dark"] #view-study .card,
-  :root[data-theme="dark"] .adx .adx-card { border-color: rgba(255, 255, 255, .38) !important; }
-  #view-study .card, .adx .adx-card, .adx { --gx-ink-2: var(--gx-ink); --gx-ink-3: var(--gx-ink); }
-  :root[data-theme="light"] .dh { --dh-ink-2: var(--dh-ink); --dh-ink-3: var(--dh-ink); }
+}
+
+/* 5. 非玻璃修复：管理面板吸顶避让 + ≤380px 概览日期独占一行不折行（保留 360 观感） */
+#view-admin .adx-main,
+#view-admin .adx-pagehead {
+  scroll-margin-top: 96px;
+}
+@media (max-width: 380px) {
+  :root[data-theme="light"] .dh .dh-top { flex-wrap: wrap; row-gap: 6px; }
+  :root[data-theme="light"] .dh .dh-top__when { flex: 1 1 100%; white-space: nowrap; font-size: 11px; }
+  :root[data-theme="light"] .dh .dh-top__right { margin-left: auto; }
 }

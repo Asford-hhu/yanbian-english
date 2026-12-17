@@ -36,9 +36,9 @@
   function load(view, quiet) {
     if (state[view]) return state[view];
     var files = MAP[view].files;
-    state[view] = files.reduce(function (p, f) {
-      return p.then(function () { return loadOne(f); });
-    }, Promise.resolve()).then(function () {
+    // 同批并行下载；async=false 让浏览器按插入顺序执行，兼具并行与依赖顺序。
+    var batch = files.map(function (f) { return loadOne(f); });
+    state[view] = Promise.all(batch).then(function () {
       return new Promise(function (r) { setTimeout(r, 0); });
     }).then(function () {
       done[view] = 1;
@@ -63,11 +63,18 @@
   function prefetchVocab() {
     var wide = !window.matchMedia || window.matchMedia('(min-width:1080px)').matches;
     if (!wide) return;
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (c && (c.saveData || /^(slow-2g|2g)$/.test(c.effectiveType || ''))) return;
     var go = function () { load('vocab', true); };
-    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1200 });
-    else setTimeout(go, 800);
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 4000 });
+    else setTimeout(go, 2500);
   }
-  setTimeout(prefetchVocab, 1600);
+  function scheduleVocabPrefetch() {
+    // 等页面 load 后再伺机预取，避免与首屏脚本/用户首次点击抢带宽。
+    if (document.readyState === 'complete') prefetchVocab();
+    else window.addEventListener('load', prefetchVocab, { once: true });
+  }
+  scheduleVocabPrefetch();
 
   /* 返回 true 表示本次先不渲染（等数据到达后由 refresh 补绘） */
   window.__ybLazy = function (view) {

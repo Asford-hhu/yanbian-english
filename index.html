@@ -30,9 +30,12 @@
 
 <!-- 手机浏览器 / PWA：可"添加到主屏幕"，像 App 一样全屏打开 -->
 <meta name="theme-color" content="#e9f1fb">
-<!-- 首屏防闪：宽屏在 hero-deck 接管前先隐藏页面，挂载完成（或 3.5s 兜底）后再显示，
-     避免先画出模块内容、再跳到首屏 -->
-<style>@media (min-width:721px){html.vd-boot body{visibility:hidden}}</style>
+<!-- 首屏主题：在所有样式表之前同步读偏好并落定 <html data-theme>，复刻 theme-mode.js 的 readMode，
+     避免首帧先浅后深。优先级：yb_theme_mode_v1(light/dark/auto) > 学习数据 theme==='dark' > auto 跟随系统 -->
+<script>(function(){var d=document.documentElement;try{var m='auto';try{var v=localStorage.getItem('yb_theme_mode_v1');if(v==='light'||v==='dark'||v==='auto'){m=v;}else{var raw=localStorage.getItem('yansbian_study_v1');if(raw){try{if(JSON.parse(raw).theme==='dark')m='dark';}catch(e){}}}}catch(e){}var t=m;if(m==='auto'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}d.setAttribute('data-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){d.setAttribute('data-theme','light');d.setAttribute('data-theme-mode','auto');}})();</script>
+<!-- 首屏防闪：宽屏只隐藏仪表盘视图，等 hero-deck 接管（或 3.5s 兜底）后再显示；
+     导航壳与其他模块立即显示，不再整页隐藏 -->
+<style>@media (min-width:721px){html.vd-boot #view-dashboard{visibility:hidden}}</style>
 <script>(function(){var d=document.documentElement;d.classList.add('vd-boot');setTimeout(function(){d.classList.remove('vd-boot');},3500);})();</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -57,7 +60,7 @@
 <script>
 (function(){
   if (!window.matchMedia || !window.matchMedia('(min-width:721px)').matches) return;
-  document.write('<link rel="stylesheet" href="hero-deck.css?v=20261202a">');
+  document.write('<link rel="stylesheet" href="hero-deck.css?v=20261217e">');
   document.write('<link rel="stylesheet" href="hero-graph.css?v=20261202a">');
   // 脚本必须排在 dash-home.js 之后接管渲染器，但下载可以提前并行，避免首屏等脚本下载
   document.write('<link rel="preload" as="script" href="hero-deck.js?v=20261216b">');
@@ -66,7 +69,7 @@
 </script>
 <!-- 玻璃材质覆写层：只作用于概览/研习/管理面板；放在 document.write 注入的
      hero-deck.css / hero-graph.css 之后，确保层叠顺序最晚，不靠 !important 掩盖顺序 -->
-<link rel="stylesheet" href="glass-refine.css?v=20261217c">
+<link rel="stylesheet" href="glass-refine.css?v=20261217d">
 </head>
 <body>
 
@@ -237,10 +240,12 @@
 <!-- 首屏优先：data.js + 主题 + app.js 先到位并立即渲染概览；词库/外刊/模考等大脚本随后 defer 加载，
      各自到位后自注册渲染器并只补绘当前视图，手机弱网不再等全部数据下载完才出现内容。 -->
 <script src="data.js?v=20261130c" defer></script>
-<script src="theme-mode.js?v=20261130c" defer></script>
 <script src="demo-seed.js?v=20261216a" defer></script>
-  <script src="lazy-data.js?v=20261201c" defer></script>
-  <script src="app.js?v=20261215b" defer></script>
+  <script src="lazy-data.js?v=20261217e" defer></script>
+  <script src="app.js?v=20261217e" defer></script>
+  <!-- 主题必须在 app.js 之后执行：app.js 初始化会按 S.theme(默认 dark) 调 applyTheme，
+       放后面由 theme-mode.js 最后落定偏好并回写 S.theme，避免“先浅后深”叠加 -->
+  <script src="theme-mode.js?v=20261217e" defer></script>
   <script src="cloud.js?v=20261215c" defer></script>
   <script src="dash-home.js?v=20261130eb" defer></script>
 <!-- 桌面首屏紧跟 dash-home.js 加载：dash-home 会接管 RENDERERS.dashboard 并重写 #view-dashboard，
@@ -268,7 +273,5 @@
 <script src="picker.js?v=20261130c" defer></script>
 <!-- 登录弹窗桌面与手机端都加载；首屏脚本已在 dash-home.js 之后注入，不在这里重复 -->
 <script>document.write('<script src="auth-modal.js?v=20261216a" defer><\/script>');</script>
-<!-- 玻璃镜面光：事件委托更新 --gx-mx/--gx-my，仅三模块卡片，无功能改动 -->
-<script src="glass-refine.js?v=20261217a" defer></script>
 </body>
 </html>

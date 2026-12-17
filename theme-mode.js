@@ -32,11 +32,12 @@
     try {
       var v = localStorage.getItem(KEY);
       if (MODES.indexOf(v) !== -1) return v;
-      /* 首次访问：若用户在旧版手动切过深色，尊重它；否则默认跟随系统 */
-      var raw = localStorage.getItem(APP_KEY);
-      if (raw) {
-        try { if (JSON.parse(raw).theme === 'dark') return 'dark'; } catch (e) {}
-      }
+      /* 首次访问：读取 <head> 早期初始化按“旧学习数据/系统偏好”解析后
+         写入的 data-theme-mode，避免 app.js 默认 dark 刚保存的状态污染偏好。
+         同时把它固化为独立偏好（auto 也固化，避免下次被学习数据里的
+         dark 误判为手动深色）。 */
+      var early = ROOT.getAttribute('data-theme-mode');
+      if (MODES.indexOf(early) !== -1) { writeMode(early); return early; }
       return 'auto';
     } catch (e) { return 'auto'; }
   }
