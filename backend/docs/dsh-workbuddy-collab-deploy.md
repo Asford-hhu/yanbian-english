@@ -179,3 +179,11 @@ SITE_DOMAIN=api.example.com docker compose --profile proxy up -d
 - 修复：`hero-deck.js` 注入位置移到 `dash-home.js` **之后**、其余模块脚本之前，版本 bump 到 `?v=20261216b`；同时在桌面条件块里 `preload as=script` 同一 URL，让下载与前面脚本并行、不牺牲接管顺序。`auth-modal.js` 仍留在末尾。这样 Hero 在 dash-home 完成渲染后接管，本地 1.5s 内解除 `vd-boot` 并显示首屏，不必等后面十几份脚本。
 - 诊断方法：CDP 在 1.5s / 4s / 9s 抓 `.vd-hero` 是否存在、`html.vd-boot` / `body.vd-ready` 状态与资源时序；「`vdReady=true` 但 `hero=false`」即典型的渲染器接管顺序错误，不是 CSS 丢失。
 - 回归：`node verify/mobile-auth-and-demo.mjs` 26/26；本地静态站 CDP 在 1.5s 时 `.vd-hero` 1440×900 可见、图谱正常渲染。
+
+## 14. 管理面板「服务与存储」进度条恒满（2026-12-17）
+
+- 现象：管理面板「服务与存储」里"数据库占用"进度条几乎满格，看起来像存储快爆。
+- 根因：旧前端用 `dbPct = share(dbBytes, dbBytes + walBytes)`、`walPct = 100 - dbPct` 画条，两段相加**恒为 100%**。它表达的是「主库 vs WAL 文件构成」，不是容量占用率；后端 overview 也没有读取磁盘配额，面板无从显示真实占用。
+- 修复：`backend/src/routes/admin.js` 的 overview 增加 `volume:{totalBytes,freeBytes,usedBytes}`，用 `fs.statfsSync(config.dbPath)` 读取数据库所在卷的真实配额（不落盘新字段、不改现有字段）。前端 `admin.js` 拆成两条：上条「磁盘占用」用 `used/total` 按真实值绘制，下条「数据库文件构成」保留主库/WAL 构成并加注"相加恒为 100%，非容量占用"。`admin.css` 加 `.adx-storage__note`。版本 bump 到 `?v=20261217d`。
+- 线上实测：`railway metrics` 显示卷 418/500MB（84%），新接口返回 433MB 卷、已用 361MB（83.4%），两者一致；浏览器验证 7/7（磁盘条 89.8%、文件构成条仍 98.91%/1.09%、零 JS 异常）。commit `ec77ad8` 并重新 `railway up --detach`。
+- 容量真值：生产卷仅 500MB，7 用户、`user_state` 合计约 207KB，磁盘大头是数据库主库约 356–379MB。根因是 `state.js` 每次 `PUT /api/state` 都向 `state_revisions` 写一份**全量 state_json 快照**且**从不清理**（maxVersion 已 1700+，平均每条约 29KB）。按此速度卷会继续增长，属于真实容量风险，建议后续加 revision 保留策略 + 定期 VACUUM；本轮只修显示，未删任何历史数据。
