@@ -85,6 +85,8 @@
     var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     if (c && (c.saveData || /^(slow-2g|2g)$/.test(c.effectiveType || ''))) return;
     var go = function () {
+      if (go.done) return;
+      go.done = true;
       var Y = window.__YANBIAN__;
       var cur = '';
       try { cur = Y && typeof Y.currentView === 'function' ? Y.currentView() : ''; } catch (e) {}
@@ -92,7 +94,8 @@
       load('news', cur !== 'dashboard');
     };
     if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1500 });
-    else setTimeout(go, 900);
+    // 某些浏览器会暂停空闲回调（后台标签页、节能模式）；用定时器兜底，外刊就不会一直停在占位。
+    setTimeout(go, 1800);
   }
   function scheduleNewsPrefetch() {
     if (document.readyState === 'complete') prefetchNews();
