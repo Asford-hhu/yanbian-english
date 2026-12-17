@@ -64,6 +64,9 @@
   document.write('<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}<\/script>');
 })();
 </script>
+<!-- 玻璃材质覆写层：只作用于概览/研习/管理面板；放在 document.write 注入的
+     hero-deck.css / hero-graph.css 之后，确保层叠顺序最晚，不靠 !important 掩盖顺序 -->
+<link rel="stylesheet" href="glass-refine.css?v=20261217c">
 </head>
 <body>
 
@@ -265,5 +268,7 @@
 <script src="picker.js?v=20261130c" defer></script>
 <!-- 登录弹窗桌面与手机端都加载；首屏脚本已在 dash-home.js 之后注入，不在这里重复 -->
 <script>document.write('<script src="auth-modal.js?v=20261216a" defer><\/script>');</script>
+<!-- 玻璃镜面光：事件委托更新 --gx-mx/--gx-my，仅三模块卡片，无功能改动 -->
+<script src="glass-refine.js?v=20261217a" defer></script>
 </body>
 </html>
