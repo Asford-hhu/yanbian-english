@@ -1,0 +1,226 @@
+/* ===========================================================================
+   design-tokens.css — 砚边 · 概览模块 UI 升级 v1（重做）
+   单一真源：本文件集中所有可复用视觉值（--ov-*），实现层只允许 var(--ov-*)。
+   加载位置：index.html 中 glass-refine.css 之后（层叠最晚）。
+   作用域：
+     · 仅 @media (min-width:721px) 桌面端；<=720px 手机端零规则、零影响。
+     · 颜色/材质（毛玻璃表面、焦点带渐变）仅 :root[data-theme="light"]；
+       深色保留原有色值与表面。
+     · 排版/字号/字体/对齐/去表面化用 :root[data-theme] 前缀，深浅两色同步生效
+       （用户长期约定：排版必须一致，只有颜色可以不同）。
+   不新增 DOM、不改 HTML 结构、不改页面文字、不改 JS、不动 .dh 紫蓝渐变铺底。
+   注：§1–§4 属「概览模块」升级，整体包在 @media (min-width:721px) 内；
+       §5 是后追加的「错题本雷达数值」浅色修复，按用户要求只按主题隔离、不限视口。
+   =========================================================================== */
+
+@media (min-width: 721px) {
+
+/* ---------------------------------------------------------------------------
+   1. 语义令牌（Design Tokens）
+   --------------------------------------------------------------------------- */
+:root {
+  /* 表面 / 半透明毛玻璃 */
+  --ov-surface-fill:         rgba(255, 255, 255, .46);
+  --ov-surface-fill-hover:   rgba(255, 255, 255, .58);
+  --ov-surface-fill-active:  rgba(255, 255, 255, .40);
+  --ov-surface-border:       rgba(255, 255, 255, .90);
+  --ov-surface-highlight:    rgba(255, 255, 255, .95);
+  --ov-surface-ring:         rgba(92, 70, 180, .14);
+  --ov-surface-shadow:       0 12px 30px -24px rgba(48, 32, 96, .30);
+  --ov-surface-blur:         16px;
+
+  /* 焦点带 / 同色系 analogous 渐变（预留令牌，本轮不启用；用户要求三卡先保持原样）
+     锚定站点既有紫与靛蓝，不用蓝橙互补撞色 */
+  --ov-focus-purple:         #a78bfa;
+  --ov-focus-indigo:         #7c93f5;
+  --ov-focus-blue:           #8fc4f4;
+  --ov-focus-wash-left:      linear-gradient(112deg, rgba(167,139,250,.14) 0%, rgba(124,147,245,.10) 100%);
+  --ov-focus-wash-center:    linear-gradient(112deg, rgba(167,139,250,.20) 0%, rgba(124,147,245,.26) 55%, rgba(143,196,244,.18) 100%);
+  --ov-focus-wash-right:     linear-gradient(112deg, rgba(124,147,245,.10) 0%, rgba(143,196,244,.14) 100%);
+  --ov-focus-border:         rgba(124, 103, 214, .30);
+
+  /* 字体角色 */
+  --ov-font-display:         "Newsreader", "Source Han Serif SC", "Songti SC", Georgia, serif;
+  --ov-font-body:            var(--dh-font);
+
+  /* 字阶（1.25 梯度的局部收敛版，只用于今日卡） */
+  --ov-type-eyebrow:         .72rem;
+  --ov-type-eyebrow-track:   .12em;
+  --ov-type-display:         clamp(1.5rem, 1.15rem + .95cqi, 2.1rem);
+  --ov-type-display-lh:      1.42;
+  --ov-type-display-weight:  500;
+  --ov-type-display-track:   -.01em;
+  --ov-type-display-measure: 30ch;
+
+  /* 间距刻度 4 / 8 / 12 / 16 / 24 / 32 */
+  --ov-space-1: 4px;
+  --ov-space-2: 8px;
+  --ov-space-3: 12px;
+  --ov-space-4: 16px;
+  --ov-space-6: 24px;
+  --ov-space-8: 32px;
+  --ov-space-verdict-y:      22px;
+  --ov-space-verdict-x:      26px;
+
+  /* 圆角沿用站点 --dh-r-*，本层不另造圆角令牌 */
+  /* 动效 */
+  --ov-dur:  .14s;
+  --ov-ease: cubic-bezier(.22, .8, .28, 1);
+}
+
+/* ---------------------------------------------------------------------------
+   2. 半透明毛玻璃表面（仅浅色，映射到既有 --frost-* 令牌）
+      在 .dh 上重定义令牌：自定义属性沿 DOM 继承，卡片内 var(--frost-fill)
+      自动取新值；研习 .card / 管理 .adx-card 不在 .dh 内，完全不受影响。
+      不改任何卡片尺寸、位置、圆角、内边距、文字与投影几何之外的属性。
+   --------------------------------------------------------------------------- */
+:root[data-theme="light"] .dh {
+  --frost-fill:        var(--ov-surface-fill);
+  --frost-fill-hover:  var(--ov-surface-fill-hover);
+  --frost-fill-active: var(--ov-surface-fill-active);
+  --frost-fill-solid:  var(--ov-surface-fill);
+  --frost-border:      var(--ov-surface-border);
+  --frost-highlight:   var(--ov-surface-highlight);
+  --frost-ring:        var(--ov-surface-ring);
+  --frost-shadow:      var(--ov-surface-shadow);
+  --frost-blur:        var(--ov-surface-blur);
+}
+
+/* ---------------------------------------------------------------------------
+   3. 今日卡：去表面化留白（结构规则，深浅两色同步）
+      只改「卡片表面」与「排版呼吸感」，不动网格、不动副句/引导行/统计区的
+      任何位置、字号、颜色；不使用 display:contents 或 grid-row 重排。
+   --------------------------------------------------------------------------- */
+:root[data-theme] .dh .dh-verdict {
+  padding: var(--ov-space-verdict-y) var(--ov-space-verdict-x) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  background-clip: padding-box;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 去掉 .dh-card::before 顶部高光线，留白区不留任何卡片残影 */
+:root[data-theme] .dh .dh-verdict::before { display: none !important; }
+
+/* 四级排版里的两级：eyebrow 与 display；sub / foot / stats 全部保持原站 */
+:root[data-theme] .dh .dh-verdict > .dh-lab {
+  font-size: var(--ov-type-eyebrow) !important;
+  letter-spacing: var(--ov-type-eyebrow-track) !important;
+}
+:root[data-theme] .dh .dh-verdict .dh-verdict__t {
+  font-family: var(--ov-font-display) !important;
+  font-size: var(--ov-type-display) !important;
+  font-weight: var(--ov-type-display-weight) !important;
+  line-height: var(--ov-type-display-lh) !important;
+  letter-spacing: var(--ov-type-display-track) !important;
+  max-width: var(--ov-type-display-measure) !important;
+  text-wrap: balance;
+}
+
+/* ---------------------------------------------------------------------------
+   4. 中段三卡：本轮不做视觉重心（用户 2026-12-18 指定「先保持原样」）
+      --ov-focus-* 令牌仅作预留，不启用；三卡只沿用 §2 的统一半透明毛玻璃表面，
+      不叠加任何渐变染色、不单独改描边、不加过渡。
+   --------------------------------------------------------------------------- */
+
+} /* /@media (min-width:721px) */
+
+/* ---------------------------------------------------------------------------
+   5. 错题本 · 六维雷达数值（仅浅色，用户 2026-12-18 指定「只换浅色模式」）
+      基线 .il-radar__val 是深色专属口径：fill rgba(255,255,255,.9) + 300 字重
+      + .2px 字距 + paint-order:stroke；落到浅色白卡上几乎看不见，只剩一圈细线。
+      用户定稿：纯黑填充、显式无描边（stroke:none / paint-order:normal）、
+      常规 400 字重、不透明度 1、等宽数字。深色零规则、零影响。
+   --------------------------------------------------------------------------- */
+:root[data-theme="light"] .il-radar__val {
+  fill: #000;
+  stroke: none;
+  paint-order: normal;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: normal;
+  opacity: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------------------
+   6. 雷达图：清除继承描边（用户 2026-12-18 指定「总之描边都给我去掉」）
+      根因：styles.css / bundle-a.css 的全局 `svg { stroke: currentColor;
+      stroke-width:1.7 }` 是继承属性，雷达内未显式声明 stroke 的元素全部继承
+      —— 浅色 currentColor=rgb(26,22,48) 近黑、深色=rgb(248,250,252) 白，
+      于是数据点圆 / 文字套上一圈黑或白轮廓，观感脏。
+      做法：把 svg 根元素的继承值改为 none，深浅两色同步（用户本次明确点名
+      深色白色描边也要去掉）。ring / spoke / area 各自显式声明的紫色构图描边
+      不受影响 —— 它们是雷达图的结构线，不是这里要清的黑/白继承描边。
+   --------------------------------------------------------------------------- */
+.il-radar { stroke: none; }
+:root[data-theme] .il-radar .il-radar__dot,
+:root[data-theme] .il-radar .il-radar__val,
+:root[data-theme] .il-radar .il-radar__lab { stroke: none; }
+
+
+/* ===========================================================================
+   purple-glass.css — 紫调毛玻璃小卡（浅色 · 桌面端）
+   接在 design-tokens.css 之后加载；深色模式零规则、手机端零规则。
+   只改 .dh 里的卡片表面，不动布局、字号、颜色 token、背景和「今日卡」。
+   =========================================================================== */
+@media (min-width: 721px) {
+
+  /* 1) 统一毛玻璃令牌：底色从纯白换成微紫白，饱和让透上来的紫/蓝不发灰 */
+  :root[data-theme="light"] .dh {
+    --frost-fill:        rgba(240, 234, 255, .40);
+    --frost-fill-hover:  rgba(246, 241, 255, .56);
+    --frost-fill-active: rgba(240, 234, 255, .34);
+    --frost-border:      rgba(255, 255, 255, .68);
+    --frost-highlight:   rgba(255, 255, 255, .96);
+    --frost-blur:        22px;
+  }
+
+  /* 2) 正文小卡：AI 播报 / 近 7 日 / 今日外刊 / 今日一句 */
+  :root[data-theme="light"] .dh .dh-card:not(.dh-verdict) {
+    background-color: rgba(240, 234, 255, .40) !important;
+    background-image:
+      radial-gradient(120% 90% at 8% 0%, rgba(255, 255, 255, .68) 0%, rgba(255, 255, 255, 0) 55%),
+      linear-gradient(150deg, rgba(255, 255, 255, .44) 0%, rgba(240, 232, 255, .26) 55%, rgba(220, 208, 255, .34) 100%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+    backdrop-filter: blur(22px) saturate(170%) !important;
+    border-color: rgba(255, 255, 255, .68) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .96),
+      inset 0 0 0 1px rgba(255, 255, 255, .26),
+      0 0 0 1px rgba(124, 92, 255, .16),
+      0 22px 44px -26px rgba(58, 36, 140, .48) !important;
+  }
+
+  /* 3) 底部四张入口小卡：同一套材质，模糊降一档，避免抢主卡 */
+  :root[data-theme="light"] .dh .dh-act {
+    background-color: rgba(240, 234, 255, .34) !important;
+    background-image: linear-gradient(150deg, rgba(255, 255, 255, .46), rgba(236, 228, 255, .22)) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+    backdrop-filter: blur(18px) saturate(170%) !important;
+    border-color: rgba(255, 255, 255, .66) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .92),
+      0 0 0 1px rgba(124, 92, 255, .12),
+      0 14px 30px -22px rgba(58, 36, 140, .40) !important;
+  }
+}
+
+
+/* ===========================================================================
+   purple-glass fixes — 2026-12-18
+   1) .dh 的 ::before / ::after 渐变铺底是直角（radius 0），会从 .dh 的 22px
+      圆角四角露出方形直角残留 => 让伪元素继承圆角。
+   2) 开头标题里的数字走 Newsreader 的旧式数字，比中文矮一截 =>
+      改等线数字（lining-nums），与中文等高。
+   =========================================================================== */
+:root[data-theme] .dh::before,
+:root[data-theme] .dh::after {
+  border-radius: inherit !important;
+}
+:root[data-theme] .dh .dh-verdict .dh-verdict__t {
+  font-variant-numeric: lining-nums;
+}
