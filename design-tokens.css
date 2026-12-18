@@ -227,6 +227,47 @@
 
 
 /* ===========================================================================
+   手机端概览字体：Fredoka（拉丁/数字，SIL OFL）+ 站酷快乐体子集（中文，SIL OFL）
+   仅用于 ≤720px 的 .dh 概览板；子集覆盖 dash-home.js 中出现的全部字符，
+   文件位于同目录 fonts/；授权文本见 fonts/OFL-*.txt
+   =========================================================================== */
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/fredoka-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/fredoka-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/fredoka-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/fredoka-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "ZCOOL KuaiLe";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/zcool-kuaile-subset.woff2") format("woff2");
+}
+
+/* ===========================================================================
    mobile-glass — 2026-12-18 · 手机端（≤720px）UI 升级
    桌面紫调毛玻璃（浅色 §purple-glass）在手机端同步成立；排版双主题一致、仅
    颜色不同。高权重 + !important 覆盖 bundle-c 在 ≤720px 的全局
@@ -354,11 +395,11 @@
     -webkit-line-clamp: unset !important;
     overflow: visible !important;
     max-width: 24ch !important;
-    font-family: "Newsreader", "Source Han Serif SC", "Songti SC", Georgia, serif !important;
+    font-family: "Fredoka", "ZCOOL KuaiLe", "Yuanti SC", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif !important;
     font-size: clamp(1.4rem, 6vw, 1.6rem) !important;
     font-weight: 500 !important;
-    line-height: 1.42 !important;
-    letter-spacing: -.012em !important;
+    line-height: 1.46 !important;
+    letter-spacing: .01em !important;
     font-variant-numeric: lining-nums;
     text-wrap: balance;
   }
@@ -369,7 +410,7 @@
     font-size: .84rem !important;
     line-height: 1.62 !important;
   }
-  :root[data-theme="light"] .dh .dh-verdict__s { color: rgba(30, 22, 64, .66); }
+  :root[data-theme="light"] .dh .dh-verdict__s { color: #45669f; }
   :root[data-theme] .dh .dh-verdict__foot {
     display: flex !important;
     flex-wrap: wrap !important;
@@ -389,7 +430,7 @@
   :root[data-theme="light"] .dh .dh-verdict__stats { border-top-color: rgba(92, 70, 190, .16) !important; }
   :root[data-theme] .dh .dh-verdict__stats b { font-size: 1.36rem !important; line-height: 1.15 !important; }
   :root[data-theme] .dh .dh-verdict__stats span { font-size: .68rem !important; }
-  :root[data-theme="light"] .dh .dh-verdict__stats span { color: rgba(30, 22, 64, .56) !important; }
+  :root[data-theme="light"] .dh .dh-verdict__stats span { color: #5672a8 !important; }
 
   /* 7) 链接统一成胶囊：36px 最小触控高度；判断里的主 CTA 独占一行 */
   :root[data-theme] .dh .dh-link {
@@ -405,11 +446,11 @@
     background: rgba(255, 255, 255, .34) !important;
     border: 1px solid rgba(255, 255, 255, .66) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .86) !important;
-    color: rgba(30, 22, 64, .74) !important;
+    color: #345fa9 !important;
   }
   :root[data-theme="light"] .dh .dh-link--gold {
-    color: #0b5fc0 !important;
-    border-color: rgba(13, 110, 207, .22) !important;
+    color: #2f66c4 !important;
+    border-color: rgba(47, 102, 196, .26) !important;
   }
   :root[data-theme] .dh .dh-verdict__foot .dh-link--gold {
     flex: 1 1 100%;
@@ -427,7 +468,7 @@
   @media (max-width: 340px) {
     :root[data-theme] .dh .dh-verdict__foot .dh-link--gold { font-size: .78rem !important; padding: 10px 10px !important; }
   }
-  /* 主 CTA 走安静毛玻璃：透明底 + 细白边，让衬线标题保持第一视觉 */
+  /* 主 CTA 走安静毛玻璃：透明底 + 细白边，让标题保持第一视觉 */
   :root[data-theme="light"] .dh .dh-verdict__foot .dh-link--gold {
     color: var(--dh-ink) !important;
     background-color: rgba(255, 255, 255, .26) !important;
@@ -487,12 +528,12 @@
 
   /* 10) 小字号与对比度：注释不低于可读档 */
   :root[data-theme] .dh .dh-lab { font-size: .7rem !important; letter-spacing: .08em !important; }
-  :root[data-theme="light"] .dh .dh-lab,
+  :root[data-theme="light"] .dh .dh-grid .dh-lab,
   :root[data-theme="light"] .dh .dh-speak__tag,
   :root[data-theme="light"] .dh .dh-news__m,
   :root[data-theme="light"] .dh .dh-quote__zh,
   :root[data-theme="light"] .dh .dh-week__foot,
-  :root[data-theme="light"] .dh .dh-week__lab { color: rgba(30, 22, 64, .56) !important; }
+  :root[data-theme="light"] .dh .dh-week__lab { color: #5571a8 !important; }
   :root[data-theme] .dh .dh-week__foot { font-size: .72rem !important; padding-top: 9px !important; }
   :root[data-theme] .dh .dh-week__foot b { font-size: .88rem !important; }
   :root[data-theme] .dh .dh-week__lab { font-size: .68rem !important; }
@@ -546,7 +587,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  :root[data-theme="light"] .dh .dh-act__n { color: rgba(30, 22, 64, .58) !important; }
+  :root[data-theme="light"] .dh .dh-act__n { color: #5571a8 !important; }
   :root[data-theme] .dh .dh-act__go { display: none !important; }
   :root[data-theme] .dh .dh-news__body .dh-link,
   :root[data-theme] .dh .dh-quote .dh-link { align-self: flex-start; }
@@ -591,4 +632,23 @@
       background-image: none !important;
     }
   }
+
+  /* 14) 手机端概览板字体：圆润可爱风（Fredoka + 站酷快乐体）+ 浅蓝字色。
+         只作用于 .dh-top / .dh-grid，文字稿弹层 .dh-brief 保持原字体与墨色 */
+  :root[data-theme] .dh .dh-top,
+  :root[data-theme] .dh .dh-grid {
+    --dh-font: "Fredoka", "ZCOOL KuaiLe", "Yuanti SC", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --dh-serif: "Fredoka", "ZCOOL KuaiLe", "Yuanti SC", "YouYuan", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: var(--dh-font) !important;
+  }
+  :root[data-theme="light"] .dh .dh-top,
+  :root[data-theme="light"] .dh .dh-grid {
+    --dh-ink: #2f66c4;
+    --dh-ink-2: rgba(44, 82, 148, .84);
+    --dh-ink-3: rgba(68, 102, 162, .72);
+  }
+  :root[data-theme="light"] .dh .dh-verdict__t,
+  :root[data-theme="light"] .dh .dh-verdict__stats b { color: #3b79de !important; }
+  :root[data-theme="light"] .dh .dh-top__when { color: #4f6ea6 !important; }
+  :root[data-theme="light"] .dh-grid .dh-quote__zh { color: #46679f !important; }
 }
