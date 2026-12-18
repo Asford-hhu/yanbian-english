@@ -393,6 +393,7 @@
     if (currentView === 'mistakes' && view !== 'mistakes') reviewTick();
     currentView = view;
     document.body.classList.toggle('adx-admin-on', view === 'admin');
+    document.body.classList.toggle('view-dashboard-on', view === 'dashboard');
     S.lastView = view; save();
     $$('.view').forEach(v => v.classList.toggle('is-active', v.dataset.view === view));
     $$('.nav-item').forEach(n => n.classList.toggle('is-active', n.dataset.view === view));
