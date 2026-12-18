@@ -422,6 +422,10 @@
     letter-spacing: .01em !important;
     text-align: center;
     white-space: normal !important;
+    text-wrap: balance;
+  }
+  @media (max-width: 340px) {
+    :root[data-theme] .dh .dh-verdict__foot .dh-link--gold { font-size: .78rem !important; padding: 10px 10px !important; }
   }
   /* 主 CTA 走安静毛玻璃：透明底 + 细白边，让衬线标题保持第一视觉 */
   :root[data-theme="light"] .dh .dh-verdict__foot .dh-link--gold {
