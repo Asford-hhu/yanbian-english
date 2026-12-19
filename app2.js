@@ -791,20 +791,29 @@
     // 近 7 天单词记忆数（按每日点「已记背」次数统计）
     const vdays = days.map(d => ({ ...d, n: S.vocabDaily[d.key] || 0 }));
     const vMax = Math.max(1, ...vdays.map(d => d.n));
-    const vw = 560, vh = 170, padL = 30, padR = 14, padT = 18, padB = 30;
+    const vw = 560, vh = 170, padL = 26, padR = 16, padT = 16, padB = 10;
     const px = i => padL + i * (vw - padL - padR) / 6;
     const py = n => padT + (1 - n / vMax) * (vh - padT - padB);
     const polyPts = vdays.map((d, i) => `${px(i)},${py(d.n)}`).join(' ');
     const vDots = vdays.map((d, i) => `<circle cx="${px(i)}" cy="${py(d.n)}" r="${i === 6 ? 5 : 3.5}" class="vdot ${i === 6 ? 'is-today' : ''}"><title>${d.key} · ${d.n} 词次</title></circle>`).join('');
-    const vLabels = vdays.map((d, i) => `<text x="${px(i)}" y="${vh - 8}" class="vlabel">${d.label}</text>`).join('');
+    const vAreaPts = `${px(0)},${py(0)} ${polyPts} ${px(6)},${py(0)}`;
+    // X 轴星期字放在 SVG 外的 HTML 行：不随 viewBox 拉伸、不继承 svg 描边，字号字色与上方柱状图一致
+    const vLabels = vdays.map((d, i) => `<span style="left:${(px(i) / vw * 100).toFixed(2)}%">${d.label}</span>`).join('');
     const vGrid = [0, .5, 1].map(f => `<line x1="${padL}" x2="${vw - padR}" y1="${py(vMax * f)}" y2="${py(vMax * f)}" class="vgrid"/>`).join('');
     const lineChart = `
       <svg class="vocab-line" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="none" role="img" aria-label="近七天单词记忆数折线图">
+        <defs>
+          <linearGradient id="vAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color:var(--accent);stop-opacity:.20"/>
+            <stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/>
+          </linearGradient>
+        </defs>
         ${vGrid}
+        <polygon points="${vAreaPts}" class="varea"/>
         <polyline points="${polyPts}" class="vline"/>
         ${vDots}
-        ${vLabels}
       </svg>
+      <div class="vocab-x" aria-hidden="true">${vLabels}</div>
       <div class="chart-legend"><span><i class="legend-dot" style="background:var(--accent)"></i>每日「已记背」点击次数</span><span>最高 ${vMax} 次</span></div>`;
 
     const rate = (() => {
@@ -830,7 +839,7 @@
       <div class="sec-head"><span class="sec-head__no">§</span><h2>近七日活跃</h2><span class="sec-head__note">每天的学习足迹</span></div>
       <div class="chart-wrap"><div class="bars">${bars}</div><div class="chart-legend"><span><i class="legend-dot" style="background:var(--pine)"></i>学习活跃度</span><span><i class="legend-dot" style="background:var(--accent)"></i>今天</span></div></div>
       <div class="sec-head"><span class="sec-head__no">§</span><h2>近七天单词记忆数</h2><span class="sec-head__note">当日点「已记背」的次数</span></div>
-      <div class="chart-wrap">${lineChart}</div>
+      <div class="chart-wrap chart-wrap--vocab">${lineChart}</div>
       <div class="sec-head"><span class="sec-head__no">§</span><h2>打卡日历</h2><span class="sec-head__note">按月查看 · 近四年</span></div>
       <div class="chart-wrap">
         <div class="cal" id="checkinCal"></div>
