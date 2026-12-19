@@ -695,6 +695,12 @@
    写作 · 表达库小卡片（.expr-card）：浅色模式与概览小卡同款紫调毛玻璃；
    深色模式沿用原卡片样式。
    =========================================================================== */
+/* 分类胶囊收进卡片内：改为文档流右上浮动，标题首行自动绕排，不再越过圆角 */
+:root[data-theme] #view-writing .expr-card .expr-card__cat {
+  position: static !important;
+  float: right !important;
+  margin: 0 0 0 12px !important;
+}
 @media (min-width: 721px) {
   :root[data-theme="light"] #view-writing .expr-card {
     background-color: rgba(240, 234, 255, .40) !important;

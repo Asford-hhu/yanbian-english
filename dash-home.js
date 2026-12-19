@@ -1351,7 +1351,7 @@
     };
     settle();
     void dh.offsetWidth;
-    // 面板内滚轮加速：把 wheel 事件统一到面板容器上，步长 ×1.6
+    // 面板内滚轮步长放慢：把 wheel 事件统一到面板容器上，步长 ×0.8（避免滚动过快）
     (function () {
       var host = dh.closest('.vd-panel__body');
       if (!host || host.__wheelFix) return;
@@ -1364,7 +1364,7 @@
         var dy = e.deltaY;
         if (e.deltaMode === 1) dy *= 16;
         else if (e.deltaMode === 2) dy *= host.clientHeight;
-        var next = host.scrollTop + dy * 1.6;
+        var next = host.scrollTop + dy * 0.8;
         if ((next <= 0 && dy < 0) || (next >= max && dy > 0)) return;
         e.preventDefault();
         host.scrollTop = next;
