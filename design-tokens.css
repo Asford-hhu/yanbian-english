@@ -690,3 +690,76 @@
     background-image: none !important;
   }
 }
+/* ===========================================================================
+   writing-glass — 2026-12-19
+   写作 · 表达库小卡片（.expr-card）：浅色模式与概览小卡同款紫调毛玻璃；
+   深色模式沿用原卡片样式。
+   =========================================================================== */
+@media (min-width: 721px) {
+  :root[data-theme="light"] #view-writing .expr-card {
+    background-color: rgba(240, 234, 255, .40) !important;
+    background-image:
+      radial-gradient(120% 90% at 8% 0%, rgba(255, 255, 255, .68) 0%, rgba(255, 255, 255, 0) 55%),
+      linear-gradient(150deg, rgba(255, 255, 255, .44) 0%, rgba(240, 232, 255, .26) 55%, rgba(220, 208, 255, .34) 100%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(170%) !important;
+    backdrop-filter: blur(22px) saturate(170%) !important;
+    border-color: rgba(255, 255, 255, .68) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .96),
+      inset 0 0 0 1px rgba(255, 255, 255, .26),
+      0 0 0 1px rgba(124, 92, 255, .16),
+      0 22px 44px -26px rgba(58, 36, 140, .48) !important;
+  }
+  :root[data-theme="light"] #view-writing .expr-card:hover {
+    background-color: rgba(246, 241, 255, .56) !important;
+    border-color: rgba(255, 255, 255, .85) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .98),
+      inset 0 0 0 1px rgba(255, 255, 255, .30),
+      0 0 0 1px rgba(124, 92, 255, .22),
+      0 20px 40px -22px rgba(58, 36, 140, .52) !important;
+  }
+  :root[data-theme="light"] #view-writing .expr-card:active {
+    background-color: rgba(240, 234, 255, .34) !important;
+  }
+}
+@media (max-width: 720px) {
+  :root[data-theme="light"] #view-writing .expr-card {
+    background-color: rgba(240, 234, 255, .42) !important;
+    background-image:
+      radial-gradient(120% 90% at 8% 0%, rgba(255, 255, 255, .68) 0%, rgba(255, 255, 255, 0) 55%),
+      linear-gradient(150deg, rgba(255, 255, 255, .42) 0%, rgba(240, 232, 255, .24) 55%, rgba(222, 210, 255, .36) 100%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(165%) !important;
+    backdrop-filter: blur(16px) saturate(165%) !important;
+    border-color: rgba(255, 255, 255, .70) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .95),
+      inset 0 0 0 1px rgba(255, 255, 255, .24),
+      0 0 0 1px rgba(124, 92, 255, .14),
+      0 16px 32px -24px rgba(58, 36, 140, .46) !important;
+  }
+  :root[data-theme="light"] #view-writing .expr-card:active {
+    background-color: rgba(240, 234, 255, .36) !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="light"] #view-writing .expr-card {
+    background-color: rgba(248, 245, 255, .96) !important;
+    background-image: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="light"] #view-writing .expr-card {
+    background-color: #fbf9ff !important;
+    background-image: none !important;
+    border-color: rgba(60, 44, 130, .42) !important;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="light"] #view-writing .expr-card {
+    background-color: rgba(246, 243, 255, .94) !important;
+    background-image: none !important;
+  }
+}
