@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>清中漫游 · 清远市第一中学</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;color:#fff;background:#172c33;font:14px system-ui,"Microsoft YaHei",sans-serif}
+canvas{display:block;touch-action:none}header,footer,#load{position:fixed;display:flex;gap:10px;align-items:center}
+header{left:20px;top:20px;right:20px;flex-wrap:wrap}footer{left:20px;bottom:20px;right:20px;justify-content:space-between;pointer-events:none}
+.panel,button,select{color:white;background:#112731df;backdrop-filter:blur(14px);border:1px solid #ffffff3d;border-radius:12px;padding:10px 14px;box-shadow:0 3px 16px #122e3621;font:inherit}
+button,select{cursor:pointer;outline-offset:3px}button:hover{background:#225865}button:focus-visible{outline:2px solid #ffe2af}
+b{letter-spacing:.08em}small{color:#d8e5e8}#brand{margin-right:auto}#brand i{font:600 13px Georgia;color:#efcb8a;margin-right:10px}
+#plan{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}#plan path{fill:none;stroke-linecap:round;stroke-linejoin:round}#plan .edge{stroke:white;stroke-width:6.5}#plan .line{stroke:#00796b;stroke-width:3.5}#plan .side{stroke:#264756;stroke-width:2;stroke-dasharray:5 5}
+#plan text{font-size:13px;text-anchor:middle;fill:white;font-weight:600;paint-order:stroke;stroke:#112731;stroke-width:5;stroke-linejoin:round}
+#place{font-weight:600}#load{inset:0;justify-content:center;background:#142c35;flex-direction:column;z-index:4}#load b{font-size:24px}
+#portal{position:fixed;left:50%;bottom:95px;transform:translateX(-50%)}#pad{position:fixed;bottom:74px;right:12px;display:none;grid-template-columns:repeat(3,44px);gap:4px;touch-action:none}#pad button{padding:12px 0;user-select:none}
+button[aria-pressed=true]{background:#f4d29a;color:#152a35}#trail{margin-right:-11px;border-radius:12px 0 0 12px}#tour{border-radius:0 12px 12px 0;background:#27665e}#tour:hover{background:#32847a}
+@media(max-width:1220px){#brand small{display:none}header{gap:6px}button,select{padding:9px}#trail{margin-right:-7px}}
+@media(max-width:1020px){#brand{display:none}}
+@media(max-width:850px),(pointer:coarse){header{left:10px;top:10px;right:10px;gap:5px}footer{left:10px;bottom:10px}#brand,#help{display:none}#pad{display:grid}button,select{padding:8px;font-size:13px}select{max-width:40vw}}
+@media(max-width:540px){
+ header{gap:4px;align-items:stretch}header select,header button{padding:7px 5px;font-size:12px;border-radius:9px}
+ #spots{flex:1;max-width:none;width:32vw}#trail{order:2;max-width:none;margin-right:-5px;flex:1 0 36vw}
+ #tour,#mode,#home{order:2}#plan text{font-size:11px;stroke-width:4}#plan .edge{stroke-width:5}
+ #plan .line{stroke-width:2.5}#place{font-size:12px;padding:8px 10px}
+}
+#spots{max-width:min(16rem,30vw)}#trail{max-width:14.6rem}
+select{appearance:none;padding-right:1.9rem;background-image:linear-gradient(45deg,transparent 50%,#f0f4ed 50%),linear-gradient(135deg,#f0f4ed 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+select:hover{background-color:#225865}select option{color:white;background:#112731}
+@media(max-width:1160px){#brand{display:none}}
+@media(max-width:540px){#spots{max-width:none}header select{font-size:14px;padding-right:1.67rem}header button{font-size:14px}}
+@media(max-width:540px){
+ header{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto}
+ #spots,#trail{width:100%;min-width:0;margin:0;max-width:100%}
+ #tour,#mode,#home,#trail{order:2}
+ #trail{margin-right:-4px;width:calc(100% + 4px)}
+ #tour{padding-inline:5px}
+ header button,header select{font-size:14px;min-height:36px}
+}
+</style></head>
+<body><div id="load"><b>清远市第一中学</b><span id="progress">正在载入校园建筑与步行路线…</span></div>
+<svg id="plan" aria-label="南区首层通道图，绿色主线由行雅书吧通往明诚楼，虚线为支路"><path id="links" class="side"/><path id="outline" class="edge"/><path id="mainline" class="line"/></svg>
+<header><div class="panel" id="brand"><i>QY 01</i><b>清中漫游</b>　<small>校园复原预览</small></div>
+<select id="spots" aria-label="选择场景"></select>
+<select id="sky" aria-label="天色"><option>日间</option><option>晚霞</option><option>夜间</option><option>小雨</option><option>飘雪</option></select>
+<button id="cut" aria-pressed="false" title="剖切上部建筑，查看一层通道">只看一层</button>
+<select id="trail" aria-label="选择漫游路线"><option value="circuit">平台 · 两处弧廊环线</option><option value="terrace">立德 A 经平台至 C</option><option value="bridgeA">立德 A 至弧廊</option><option value="bridgeB">立德 B 至弧廊</option><option value="bridgeC">立德 C 至弧廊</option><option value="fromGate">五常横廊经报告厅至广场</option><option value="hall">书吧经报告厅至广场</option><option value="exit">报告厅后门至广场</option><option value="gym">书吧至行健楼</option><option value="staff">书吧经行知至立达</option><option value="teaching">行美至行雅</option><option value="south">书吧 至 宿舍</option><option value="gallery">书吧 至 食堂一楼</option><option value="upper">书吧 至 食堂二楼</option><option value="west">钟楼侧梯 至 二楼</option><option value="east">跨路侧梯 至 二楼</option><option value="garden">叠泉池 至 生物园</option><option value="square">钟楼 至 十字廊</option><option value="north">克勤 至 立德</option></select><button id="tour">沿廊漫游</button><button id="mode">飞行</button><button id="home">全景</button><button id="hide">净屏</button></header>
+<footer><div class="panel" id="place"></div><div id="help" class="panel"><small>拖动环视　WASD 移动　Shift 加速　Q / E 降升　F 飞行 / 步行　H 净屏</small></div></footer>
+<div id="pad"><button data-k="KeyQ">降</button><button data-k="KeyW">↑</button><button data-k="KeyE">升</button><button data-k="KeyA">←</button><button data-k="KeyS">↓</button><button data-k="KeyD">→</button></div>
+<button hidden id="portal"></button>
+<script type="module" src="./viewer.js?rev=5ba2db9f"></script></body></html>
