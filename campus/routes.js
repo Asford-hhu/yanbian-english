@@ -1,4 +1,4 @@
-import layout from './plan.js?v=1221a'
+﻿import layout from './plan.js?v=8d5a89cf'
 const {paths,links,stairs,angle,radius}=layout
 // The long sides of the north court join at the grass field. The south entrance stays open.
 export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
@@ -12,14 +12,14 @@ export const entry=paths.entry, exit=paths.exit
 export const hall=[...entry,[entry.at(-1)[0],exit[0][1]],...exit]
 export const clock=[[gallery[3][0],gallery[3][1]],[-45.7778,5.6667],paths.square[0]]
 export const front=(u,r=52.6)=>[(r+radius-54)*Math.cos(angle-u),(r+radius-54)*Math.sin(angle-u)]
-export const arcade=(u,v)=>Array.from({length:31},(_,i)=>front(u+(v-u)*i/30))
+export const arcade=(u,v,r=52.6)=>Array.from({length:31},(_,i)=>front(u+(v-u)*i/30,r))
 export const stair=side=>{
  const [p,q]=stairs[side<0?0:1]
  const at=t=>p.map((v,i)=>v+t*(q[i]-v))
  return [at(-.15),p,q,at(1.13),front(0,49.5),front(0,58)]
 }
 export const west=stair(-1),east=stair(1)
-export const upper=[...gallery,[gallery.at(-1)[0],48.42],[-30.6,48.42],front(0,58),...arcade(0,-.352),...west]
+export const upper=[...gallery,[gallery.at(-1)[0],48.42],[-30.6,48.42],front(0,58),...arcade(0,-.352,47.32),...west]
 export const garden=[
  [-88.9,-22.8889],[-96.4444,-22.8889],[-96.4444,-20.86],[-107,-20.86],[-108.3,-17.73],
  [-112,-14.57],[-116.83,-12.62],[-123,-12.77],[-127.5,-15],[-130,-16.2],[-130,-27.6],
@@ -37,3 +37,5 @@ export const circuit=[[26,118.15],[47.55,118.15],[47.55,143.4],...bridgeB.slice(
 export const fromGate=[...entry.slice(2),...hall.slice(entry.length)]
 export const staffWay=[...gallery.slice(0,3),...staff.slice(1)]
 export const gym=[...entry.slice(0,-1),...dorm.slice(1)]
+
+

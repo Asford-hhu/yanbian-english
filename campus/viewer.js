@@ -1,5 +1,5 @@
-import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit} from './routes.js?rev=5ba2db9f'
+﻿import * as T from './three.module.js'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit} from './routes.js?rev=8d5a89cf'
 import {world} from './walk.js'
 const $=id=>document.getElementById(id)
 const keys=new Set()
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=5ba2db9f')
+ const r=await fetch('./mesh.bin?rev=8d5a89cf')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=5ba2db9f'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=8d5a89cf'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -171,7 +171,7 @@ async function start(){
  for(let i=0;i<drops.length;i++)drops[i]=Math.random()*32-16
  const weather=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(drops,3)),new T.PointsMaterial({size:.052,transparent:true,opacity:.56}))
  scene.add(weather)
- let dirty=true,fly=true,yaw=0,pitch=0,foot=0,eye=1.62,drag=null,place='',poi,hidden=false
+ let dirty=true,fly=true,yaw=0,pitch=0,foot=0,eye=1.62,jumpH=0,jumpV=0,jumpBase=0,drag=null,place='',poi,hidden=false
  const last=new V(Infinity,0,0),direction=new V()
  function light(){
   const i=$('sky').selectedIndex
@@ -294,6 +294,7 @@ async function start(){
  }
  function jump(i,starting=false){
   stop()
+  jumpH=0;jumpV=0;jumpBase=0
   const a=data.spot[i]||data.spot[0]
   if(!starting){
    const name=a[0]
@@ -359,6 +360,7 @@ async function start(){
  $('mode').onclick=()=>{
   preset=null
   stop()
+  jumpH=0;jumpV=0;jumpBase=0
   if(fly){
    foot=physics.floor(pos.x,pos.y,renderer.localClippingEnabled?1:pos.z-1.38)
    if(physics.blocked(pos.x,pos.y,foot).length){$('place').textContent='此处有遮挡，请移至通道上方';return}
@@ -369,6 +371,7 @@ async function start(){
  }
  $('portal').onclick=()=>{
   if(!poi)return
+  jumpH=0;jumpV=0;jumpBase=0
   pos.fromArray(poi,3);foot=pos.z;pos.z+=1.62;fly=false;yaw=poi[7];pitch=0;dirty=true
  }
  $('hide').onclick=()=>{
@@ -386,9 +389,15 @@ async function start(){
  canvas.onwheel=e=>{preset=null;cam.fov=T.MathUtils.clamp(cam.fov+Math.sign(e.deltaY)*3,28,98);cam.updateProjectionMatrix();dirty=true}
  window.onkeydown=e=>{
   if(e.target.tagName==='SELECT')return
+  if(e.code==='Space'&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&!e.target.isContentEditable){
+   e.preventDefault()
+   if(!e.repeat){
+    if(poi)$('portal').click()
+    else if(jumpH===0&&jumpV===0){stop();preset=null;jumpBase=fly?pos.z:0;jumpV=4.8}
+   }
+  }
   if(!e.repeat&&e.code==='KeyF')$('mode').click()
   if(!e.repeat&&e.code==='KeyH')$('hide').click()
-  if(!e.repeat&&e.code==='Space'&&poi)$('portal').click()
   keys.add(e.code)
  }
  window.onkeyup=e=>keys.delete(e.code)
@@ -433,6 +442,12 @@ async function start(){
    }
    dirty=true
   }
+  if(jumpH>0||jumpV!==0){
+   jumpV-=16*dt;jumpH+=jumpV*dt
+   if(jumpH<=0){jumpH=0;jumpV=0}
+   pos.z=(fly?jumpBase:foot)+jumpH+(fly?0:eye)
+   dirty=true
+  }
   if(weather.visible){
    for(let i=2;i<drops.length;i+=3){drops[i]-=dt*(snow.value?1.5:12);if(drops[i]<-16)drops[i]+=32}
    weather.geometry.attributes.position.needsUpdate=true;weather.position.copy(pos);dirty=true
@@ -454,3 +469,5 @@ async function start(){
  loop(prev);$('load').remove()
 }
 start().catch(e=>{$('progress').textContent='载入失败 · '+e.message;console.error(e)})
+
+
