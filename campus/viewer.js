@@ -1,5 +1,5 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit} from './routes.js?rev=8d5a89cf'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit} from './routes.js?rev=cd49a502'
 import {world} from './walk.js'
 const $=id=>document.getElementById(id)
 const keys=new Set()
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=8d5a89cf')
+ const r=await fetch('./mesh.bin?rev=cd49a502')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=8d5a89cf'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=cd49a502'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
