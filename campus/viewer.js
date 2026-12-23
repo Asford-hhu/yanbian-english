@@ -1,5 +1,5 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=801f44a7'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=b9ff3d40'
 import {world} from './walk.js'
 const $=id=>document.getElementById(id)
 const keys=new Set()
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=801f44a7')
+ const r=await fetch('./mesh.bin?rev=b9ff3d40')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=801f44a7'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=b9ff3d40'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -123,9 +123,11 @@ async function start(){
    if(style==9.)roughnessFactor=.12;`)
  }
  const palette=Object.values(data.palette).map(([hex,t,scale,k,r,m,style])=>[...new T.Color('#'+hex).toArray(),t,scale,k,style])
+ const towerGlass=new T.MeshStandardMaterial({color:0x6b9fbc,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide,roughness:.16,metalness:.18});
  const groups=[]
  const matrix=new T.Matrix4()
  for(const [name,off,count,len,instances] of data.meshes){
+  const isTowerGlass=name.includes("透明梯塔玻璃");
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(bin,off,count*3),3))
   const index=new Uint32Array(bin,off+count*12,len),ids=new Uint8Array(bin,off+count*12+len*4,count)
@@ -139,7 +141,7 @@ async function start(){
   let end=0
   for(let i=0;i<len;i+=3){
    const style=palette[ids[index[i]]][6]
-   if(style===1||style===11)continue
+   if(!isTowerGlass&&(style===1||style===11))continue
    index[end++]=index[i];index[end++]=index[i+1];index[end++]=index[i+2]
   }
   geo.setIndex(new T.BufferAttribute(index.subarray(0,end),1))
@@ -147,7 +149,8 @@ async function start(){
   geo.setAttribute('color',new T.BufferAttribute(colors,3,true))
   geo.setAttribute('info',new T.BufferAttribute(tags,4))
   const single=instances.length===1
-  const mesh=single?new T.Mesh(geo,material):new T.InstancedMesh(geo,material,instances.length)
+  const mat=isTowerGlass?towerGlass:material
+  const mesh=single?new T.Mesh(geo,mat):new T.InstancedMesh(geo,mat,instances.length)
   mesh.name=name
   if(single){mesh.matrixAutoUpdate=false;mesh.matrix.fromArray(instances[0])}
   else{
@@ -156,7 +159,7 @@ async function start(){
    if(/木桌|双层床|升降桌|网罩|报告席|books_|室内·|场馆座椅|绿面黄凳|seat_|课堂|餐桌|课桌|置物|书桌|讲台|空间网架/.test(name))groups.push([mesh,instances,38])
    else if(/班窗|双门|AC·|花槽|阳台/.test(name))groups.push([mesh,instances,104])
   }
-  mesh.castShadow=!/LAND|远山/.test(name)
+  mesh.castShadow=!isTowerGlass&&!/LAND|远山/.test(name)
   mesh.receiveShadow=true
   scene.add(mesh)
  }
