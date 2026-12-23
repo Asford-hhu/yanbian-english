@@ -1,4 +1,4 @@
-﻿import layout from './plan.js?v=e7aa40dc'
+﻿import layout from './plan.js?v=b4931443'
 const {paths,links,stairs,angle,radius}=layout
 // The long sides of the north court join at the grass field. The south entrance stays open.
 export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
@@ -8,7 +8,7 @@ export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
 export const north=[[-18,104.77],[-12.55,104.77],[-12.55,138.8],...arc(54,36),[14.42,138.3],[14.42,118.15],[26,118.15]]
 // 走线、校对图和模型均取自同一份已确认平面。
 export const gallery=paths.meal, staff=paths.staff, dorm=paths.dorm, teaching=paths.teach
-export const entry=paths.entry, exit=paths.exit.slice(0,2)
+export const entry=paths.entry, exit=paths.exit
 export const hall=[...entry,[entry.at(-1)[0],exit[0][1]],...exit]
 export const clock=[[gallery[3][0],gallery[3][1]],[-45.7778,5.6667],paths.square[0]]
 export const front=(u,r=52.6)=>[(r+radius-54)*Math.cos(angle-u),(r+radius-54)*Math.sin(angle-u)]

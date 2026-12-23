@@ -1,5 +1,5 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=e7aa40dc'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=b4931443'
 import {world} from './walk.js'
 const $=id=>document.getElementById(id)
 const keys=new Set()
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=e7aa40dc')
+ const r=await fetch('./mesh.bin?rev=b4931443')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=e7aa40dc'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=b4931443'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -218,7 +218,7 @@ async function start(){
  const labels=[
   ['行雅书吧',-73.78,-40.8],['叠泉池',-73.78,-22.89],['行知楼 · 乒乓球外场',-80,1],
   ['生物园',-139,-24],['长廊',-101,-18.5],['克俭楼',-48,49],['八字外梯',-23.4,39],['行雅中庭',-71.5,-65.4],
-  ['行雅楼',-79,-89],['五常中庭',0,-77],['行修楼',0,-102],['清正报告厅',6,-49],['小广场',0,-2],['正门',15.33,-58],['外梯待核对',-20.25,-40],['立达楼',-121,52],['钟楼',-46,1],
+  ['行雅楼',-79,-89],['五常中庭',0,-77],['行修楼',0,-102],['清正报告厅',6,-49],['小广场',0,-2],['正门',15.33,-58],['后门斜坡',-24.4,-38.72],['立达楼',-121,52],['钟楼',-46,1],
   ['淑婉楼',67,-48],['明诚楼',83,-8],['十字廊',46.89,-11],['行美楼',-142,-97],['立德 A',38,112],['立德 B',55,150],['立德 C',67,187],['二楼平台',46,130],['弧廊',10,134]
  ].map(([s,x,y])=>{
   const el=document.createElementNS('http://www.w3.org/2000/svg','text')
@@ -254,9 +254,9 @@ async function start(){
   return true
  }
  const trails={
-  hall:[hall,'行雅书吧',.18,'后排门厅'],
-  fromGate:[fromGate,'行雅过街 · 五常直廊',.18,'后排门厅'],
-  exit:[exit,'清正报告厅 · 后排内门',3.37,'后排门厅'],
+  hall:[hall,'行雅书吧',.18,'小广场'],
+  fromGate:[fromGate,'行雅过街 · 五常直廊',.18,'小广场'],
+  exit:[exit,'清正报告厅 · 后排内门',3.37,'小广场'],
   backstage:[backstage,'小广场 · 左梯后台',.18,'报告厅后台'],
   staff:[staffWay,'行雅书吧',.18,'立达楼'],
   teaching:[teaching,'行美楼 · 行雅转廊',.18,'行雅楼'],
