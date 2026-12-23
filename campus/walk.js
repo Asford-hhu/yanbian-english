@@ -26,11 +26,22 @@ export function world(data){
   }
   return list
  }
- const floor=(x,y,z)=>Math.max(0,...nearby(x,y,z,'floor',.028))
+ // Report hall rear corridor: selecting walk mode from below the slope must restore its actual floor.
+ const recoverFloor=(x,y)=>{
+  let h=null
+  for(const [cx,cy,z,w,d,rise,a] of data.walk_recover||[]){
+   const c=Math.cos(a),s=Math.sin(a),u=(x-cx)*c+(y-cy)*s,v=(y-cy)*c-(x-cx)*s
+   if(Math.abs(u)>w*.5+.028||Math.abs(v)>d*.5+.028)continue
+   const q=z+rise*Math.min(1,Math.max(0,.5+v/d))
+   h=h===null?q:Math.max(h,q)
+  }
+  return h
+ }
+ const floor=(x,y,z)=>Math.max(0,...nearby(x,y,z,'floor',.028),recoverFloor(x,y)??0)
  const blocked=(x,y,z)=>nearby(x,y,z,'solid',.185)
  function step(x,y,z){
   const next=floor(x,y,z)
   return next<z-.41||blocked(x,y,next).length?null:next
  }
- return {floor,step,blocked,room:(x,y,z)=>nearby(x,y,z,'inside')[0]?.label}
+ return {floor,step,blocked,recoverFloor,room:(x,y,z)=>nearby(x,y,z,'inside')[0]?.label}
 }
