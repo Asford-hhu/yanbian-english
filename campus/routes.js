@@ -1,4 +1,4 @@
-﻿import layout from './plan.js?v=debe8019'
+﻿import layout from './plan.js?v=cfb9f099'
 const {paths,links,stairs,angle,radius}=layout
 // The long sides of the north court join at the grass field. The south entrance stays open.
 export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
