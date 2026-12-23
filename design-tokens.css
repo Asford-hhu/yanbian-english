@@ -106,7 +106,7 @@
 :root[data-theme] .dh .dh-verdict::before { display: none !important; }
 
 /* 四级排版里的两级：eyebrow 与 display；sub / foot / stats 全部保持原站 */
-:root[data-theme] .dh .dh-verdict > .dh-lab {
+:root[data-theme] .dh .dh-verdict .dh-lab {
   font-size: var(--ov-type-eyebrow) !important;
   letter-spacing: var(--ov-type-eyebrow-track) !important;
 }
@@ -334,12 +334,13 @@
   :root[data-theme] .dh .dh-news,
   :root[data-theme] .dh .dh-quote { height: auto !important; }
 
-  /* 6) 判断 hero：去卡片表面，衬线标题直接压在紫底上 */
+  /* 6) 判断 hero：文字区（今日 / 标题 / 副文 / 链接）包进紫调渐变毛玻璃卡；
+        统计行留在卡外，原来紧贴菜单下的分隔线去掉 */
   :root[data-theme] .dh .dh-verdict {
     grid-template-columns: minmax(0, 1fr) !important;
     grid-template-rows: none !important;
-    gap: 8px !important;
-    padding: 4px 2px 2px !important;
+    gap: 12px !important;
+    padding: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     background: transparent !important;
@@ -348,6 +349,73 @@
     overflow: visible !important;
   }
   :root[data-theme] .dh .dh-verdict::before { display: none !important; }
+  :root[data-theme] .dh .dh-verdict__main {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 18px 16px 16px !important;
+    border-radius: 22px !important;
+  }
+  :root[data-theme] .dh .dh-verdict__main::before {
+    content: "";
+    position: absolute;
+    z-index: 0;
+    pointer-events: none;
+    left: 14%;
+    right: 14%;
+    top: 0;
+    height: 1.5px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .92) 50%, rgba(255, 255, 255, 0));
+    opacity: .75;
+  }
+  :root[data-theme] .dh .dh-verdict__main > * { position: relative; z-index: 1; }
+  :root[data-theme="light"] .dh .dh-verdict__main .dh-lab { color: rgba(30, 22, 64, .62) !important; }
+  :root[data-theme="dark"] .dh .dh-verdict__main .dh-lab { color: rgba(213, 228, 255, .62) !important; }
+  :root[data-theme="light"] .dh .dh-verdict__main {
+    background-color: rgba(226, 214, 255, .50) !important;
+    background-image:
+      radial-gradient(78% 110% at 100% 0%, rgba(167, 139, 250, .52) 0%, rgba(167, 139, 250, 0) 62%),
+      radial-gradient(70% 95% at 0% 100%, rgba(124, 147, 245, .28) 0%, rgba(124, 147, 245, 0) 64%),
+      radial-gradient(60% 80% at 96% 100%, rgba(127, 196, 255, .34) 0%, rgba(127, 196, 255, 0) 66%),
+      radial-gradient(120% 100% at 6% 0%, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, 0) 55%),
+      linear-gradient(135deg, rgba(255, 255, 255, .54) 0%, rgba(238, 228, 255, .40) 42%, rgba(214, 198, 255, .50) 72%, rgba(198, 222, 255, .42) 100%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+    backdrop-filter: blur(18px) saturate(165%) !important;
+    border: 1px solid rgba(255, 255, 255, .80) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .96),
+      inset 0 0 0 1px rgba(255, 255, 255, .26),
+      inset 0 -24px 44px -34px rgba(124, 92, 255, .30),
+      0 0 0 1px rgba(124, 92, 255, .16),
+      0 20px 40px -26px rgba(74, 46, 160, .52),
+      0 0 36px -16px rgba(167, 139, 250, .45) !important;
+  }
+  :root[data-theme="dark"] .dh .dh-verdict__main {
+    background-color: rgba(26, 22, 66, .46) !important;
+    background-image:
+      radial-gradient(80% 110% at 100% 0%, rgba(167, 139, 250, .50) 0%, rgba(167, 139, 250, 0) 64%),
+      radial-gradient(74% 100% at 0% 100%, rgba(79, 216, 255, .30) 0%, rgba(79, 216, 255, 0) 68%),
+      radial-gradient(70% 90% at 50% 118%, rgba(139, 92, 246, .28) 0%, rgba(139, 92, 246, 0) 70%),
+      linear-gradient(135deg, rgba(96, 66, 224, .40) 0%, rgba(26, 24, 70, .52) 50%, rgba(24, 78, 112, .36) 100%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(155%) !important;
+    backdrop-filter: blur(18px) saturate(155%) !important;
+    border: 1px solid rgba(190, 170, 255, .40) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(226, 240, 255, .42),
+      inset 0 0 0 1px rgba(139, 92, 246, .18),
+      inset 0 -28px 46px -34px rgba(79, 216, 255, .40),
+      0 0 0 1px rgba(139, 92, 246, .22),
+      0 0 26px -8px rgba(139, 92, 246, .60),
+      0 0 46px -20px rgba(79, 216, 255, .42),
+      0 22px 44px -26px rgba(2, 3, 14, .90) !important;
+  }
+  :root[data-theme="dark"] .dh .dh-verdict__main::before {
+    background: linear-gradient(90deg, rgba(167, 139, 250, 0), rgba(180, 150, 255, .95) 30%, rgba(79, 216, 255, .95) 70%, rgba(79, 216, 255, 0));
+    opacity: .9;
+  }
   :root[data-theme] .dh .dh-verdict__row { gap: 8px !important; }
   :root[data-theme] .dh .dh-verdict__t {
     display: block !important;
@@ -381,12 +449,10 @@
   }
   :root[data-theme] .dh .dh-verdict__stats {
     gap: 12px !important;
-    padding-top: 12px !important;
-    padding-bottom: 0 !important;
-    border-top: 1px solid var(--dh-line) !important;
+    padding: 0 17px !important;
+    border-top: 0 !important;
     justify-content: space-between !important;
   }
-  :root[data-theme="light"] .dh .dh-verdict__stats { border-top-color: rgba(92, 70, 190, .16) !important; }
   :root[data-theme] .dh .dh-verdict__stats b { font-size: 1.36rem !important; line-height: 1.15 !important; }
   :root[data-theme] .dh .dh-verdict__stats span { font-size: .68rem !important; }
   :root[data-theme="light"] .dh .dh-verdict__stats span { color: rgba(30, 22, 64, .56) !important; }
@@ -416,9 +482,9 @@
     border-color: rgba(13, 110, 207, .22) !important;
   }
 
-  /* 判断卡底部链接组：读桌面端一致 —— 无底无边无阴影、不折行、顶格、自然留白 */
+  /* 判断卡底部链接组：读桌面端一致 —— 无底无边无阴影、不折行（极窄屏可自然换行）、自然留白 */
   :root[data-theme] .dh .dh-verdict__foot {
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     justify-content: flex-start !important;
     gap: 6px 14px !important;
     margin-top: 4px !important;
@@ -588,6 +654,8 @@
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
+    :root[data-theme="light"] .dh .dh-verdict__main { background-color: rgba(248, 245, 255, .96) !important; background-image: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+    :root[data-theme="dark"] .dh .dh-verdict__main { background-color: #1a1638 !important; background-image: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   }
   @media (prefers-contrast: more) {
     :root[data-theme="light"] .dh .dh-card:not(.dh-verdict),
@@ -599,6 +667,8 @@
     :root[data-theme="light"] .dh .dh-link:not(.dh-link--gold) {
       border-color: rgba(60, 44, 130, .42) !important;
     }
+    :root[data-theme="light"] .dh .dh-verdict__main { background-color: #fbf9ff !important; background-image: none !important; border-color: rgba(60, 44, 130, .42) !important; }
+    :root[data-theme="dark"] .dh .dh-verdict__main { background-color: #14112e !important; background-image: none !important; border-color: rgba(210, 198, 255, .65) !important; }
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     :root[data-theme="light"] .topbar { background: #f7f4ff !important; }
@@ -607,8 +677,18 @@
       background-color: rgba(246, 243, 255, .94) !important;
       background-image: none !important;
     }
+    :root[data-theme="light"] .dh .dh-verdict__main { background-color: rgba(246, 243, 255, .94) !important; background-image: none !important; }
+    :root[data-theme="dark"] .dh .dh-verdict__main { background-color: #1a1638 !important; background-image: none !important; }
   }
 }
+
+/* ===========================================================================
+   verdict-hero-card — 2026-12-23
+   桌面端：.dh-verdict__main 只作透传包裹层，lab / row / stats 仍按原网格排布；
+   手机端的毛玻璃卡样式在 @media (max-width:720px) 的 section 6 内。
+   =========================================================================== */
+.dh-verdict__main { display: contents; }
+.dh .dh-verdict__main > .dh-lab { grid-column: 1 / -1; }
 
 /* ===========================================================================
    progress-chart & daily-note polish — 2026-12-19

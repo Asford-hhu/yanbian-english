@@ -69,7 +69,7 @@
      hero-deck.css / hero-graph.css 之后，确保层叠顺序最晚，不靠 !important 掩盖顺序 -->
 <link rel="stylesheet" href="glass-refine.css?v=20261217d">
 <!-- 概览浅色视觉升级：设计令牌 + 覆写层，排在最末保证层叠顺序；桌面 ≥721px 紫调毛玻璃，手机 ≤720px 见文末 mobile-glass -->
-<link rel="stylesheet" href="design-tokens.css?v=20261219f">
+<link rel="stylesheet" href="design-tokens.css?v=20261223a">
 </head>
 <body class="view-dashboard-on">
 
@@ -247,7 +247,7 @@
        放后面由 theme-mode.js 最后落定偏好并回写 S.theme，避免“先浅后深”叠加 -->
   <script src="theme-mode.js?v=20261217e" defer></script>
   <script src="cloud.js?v=20261215c" defer></script>
-  <script src="dash-home.js?v=20261219a" defer></script>
+  <script src="dash-home.js?v=20261223a" defer></script>
 <!-- 桌面首屏紧跟 dash-home.js 加载：dash-home 会接管 RENDERERS.dashboard 并重写 #view-dashboard，
      hero-deck 必须在它之后接管，否则首屏 DOM 会被覆盖掉。仍早于其余十几份模块脚本。手机端零请求。 -->
 <script>

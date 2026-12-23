@@ -1129,13 +1129,15 @@
 
         <div class="dh-grid">
           <article class="dh-card dh-verdict">
-            <p class="dh-lab">今日</p>
-            <div class="dh-verdict__row">
-              <h2 class="dh-verdict__t">${esc(cardShort(b).t)}</h2>
-              <p class="dh-verdict__s">${esc(cardShort(b).s)}</p>
-              <div class="dh-verdict__foot">
-                <button type="button" class="dh-link" id="dhReroll">换一条</button>
-                <button type="button" class="dh-link dh-link--gold" id="dhGo">${esc(cardDo(b))}</button>
+            <div class="dh-verdict__main">
+              <p class="dh-lab">今日</p>
+              <div class="dh-verdict__row">
+                <h2 class="dh-verdict__t">${esc(cardShort(b).t)}</h2>
+                <p class="dh-verdict__s">${esc(cardShort(b).s)}</p>
+                <div class="dh-verdict__foot">
+                  <button type="button" class="dh-link" id="dhReroll">换一条</button>
+                  <button type="button" class="dh-link dh-link--gold" id="dhGo">${esc(cardDo(b))}</button>
+                </div>
               </div>
             </div>
             <ul class="dh-verdict__stats">
