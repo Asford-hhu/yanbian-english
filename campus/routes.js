@@ -1,4 +1,4 @@
-﻿import layout from './plan.js?v=cd49a502'
+﻿import layout from './plan.js?v=e7aa40dc'
 const {paths,links,stairs,angle,radius}=layout
 // The long sides of the north court join at the grass field. The south entrance stays open.
 export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
@@ -8,7 +8,7 @@ export const arc=(i,j)=>Array.from({length:Math.abs(i-j)+1},(_,k)=>{
 export const north=[[-18,104.77],[-12.55,104.77],[-12.55,138.8],...arc(54,36),[14.42,138.3],[14.42,118.15],[26,118.15]]
 // 走线、校对图和模型均取自同一份已确认平面。
 export const gallery=paths.meal, staff=paths.staff, dorm=paths.dorm, teaching=paths.teach
-export const entry=paths.entry, exit=paths.exit
+export const entry=paths.entry, exit=paths.exit.slice(0,2)
 export const hall=[...entry,[entry.at(-1)[0],exit[0][1]],...exit]
 export const clock=[[gallery[3][0],gallery[3][1]],[-45.7778,5.6667],paths.square[0]]
 export const front=(u,r=52.6)=>[(r+radius-54)*Math.cos(angle-u),(r+radius-54)*Math.sin(angle-u)]
@@ -39,3 +39,6 @@ export const staffWay=[...gallery.slice(0,3),...staff.slice(1)]
 export const gym=[...entry.slice(0,-1),...dorm.slice(1)]
 
 
+
+// Left plaza stair to stage-side backstage landing, user-confirmed connection.
+export const backstage=[[19.7,-30.8],[19.7,-35.46],[19.7,-37.22],[19.7,-38.42],[19.7,-39.88]]
