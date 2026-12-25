@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=4a36e0d6'
-import {world} from './walk.js?rev=4a36e0d6'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=145684ad'
+import {world} from './walk.js?rev=145684ad'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=4a36e0d6')
+ const r=await fetch('./mesh.bin?rev=145684ad')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=4a36e0d6'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=145684ad'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -112,6 +112,25 @@ async function start(){
      totalEmissiveRadiance+=diffuseColor.rgb*(.046+.52*bounce);
     }
    }
+   if(style==34.){
+    float b=0.79+0.21*smoothstep(.004,.048,min(fract(gridPos.x*15.),1.-fract(gridPos.x*15.)));
+    float c=0.79+0.21*smoothstep(.004,.048,min(fract(gridPos.y*15.),1.-fract(gridPos.y*15.)));
+    float fiber=.92+.07*sin(gridPos.x*87.+gridPos.y*74.+gridPos.z*1.8)+.012*sin(gridPos.x*163.+gridPos.y*117.+gridPos.z*2.6);
+    diffuseColor.rgb*=mix(c,b,step(n.y,n.x))*fiber;
+   }
+   if(style==36.){
+    float b=fract(gridPos.y*7.2);
+    float seam=.60+.40*smoothstep(.004,.044,min(b,1.-b));
+    float plank=.94+.06*fract(sin(floor(gridPos.y*7.2)*43.37)*3459.19);
+    diffuseColor.rgb*=seam*plank;
+   }
+   if(style==35.){
+    float wave=gridPos.y*16.+sin(gridPos.x*5.7+gridPos.y*1.7);
+    float wr=.023*sin(wave)+.010*sin(wave*2.13);
+    float facing=1.-abs(dot(normalize(vViewPosition),normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)))));
+    float algae=.97+.035*sin(gridPos.x*1.7+sin(gridPos.y*1.8))+.026*cos(gridPos.y*2.6+gridPos.x*.63);
+    diffuseColor.rgb=mix(diffuseColor.rgb*algae,vec3(.35,.48,.38),clamp(.035+.34*facing+wr,.02,.42));
+   }
    if(style==9.){
     float wave=gridPos.y*13.+sin(4.1*gridPos.x+gridPos.y)+.67*sin(gridPos.x*7.-gridPos.y*1.8);
     float ripple=(.026*sin(wave)+.016*sin(wave*2.24+gridPos.x*.66))*(1.-smoothstep(.36,2.,fwidth(wave)));
@@ -128,6 +147,7 @@ async function start(){
    if(snow>.0 && (style==7.||style==14.||tag.x==4.||tag.x==5.))diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.91,.98),snow*n.z);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
    if(style==15.)roughnessFactor=.28;
+   if(style==35.)roughnessFactor=.19;
    if(style==9.)roughnessFactor=.12;`)
  }
  const palette=Object.values(data.palette).map(([hex,t,scale,k,r,m,style])=>[...new T.Color('#'+hex).toArray(),t,scale,k,style])
