@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=eec5bad0'
-import {world} from './walk.js?rev=eec5bad0'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=c9513b69'
+import {world} from './walk.js?rev=c9513b69'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=eec5bad0')
+ const r=await fetch('./mesh.bin?rev=c9513b69')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=eec5bad0'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=c9513b69'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -161,12 +161,29 @@ async function start(){
  }
  const palette=Object.values(data.palette).map(([hex,t,scale,k,r,m,style])=>[...new T.Color('#'+hex).toArray(),t,scale,k,style])
  const towerGlass=new T.MeshStandardMaterial({color:0x315d71,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide,roughness:.16,metalness:.18});
- const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z+.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,longitudinal*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,longitudinal*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamGrain=.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.));\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n ";
+ const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z-.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,(longitudinal+springFlowTime*.69)*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,(longitudinal+springFlowTime*.51)*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamPulse=flowNoise(vec2(flowP.x*43.+springFlowTime*.8,flowP.y*67.-springFlowTime*3.2));\n  float foamGrain=clamp(.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.))+.19*(foamPulse-.5),.10,.95);\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n ";
 
+ const springFlowClock={value:0};
+ const springFlowBounds=[];
+ const springFlowView=new T.Matrix4(),springFlowFrustum=new T.Frustum();
+ // Only the existing transparent water-film mesh's true visual bounds can request an idle redraw.
+ function springFlowVisible(cam,height){
+  if(!springFlowBounds.length||height<=0)return false;
+  cam.updateMatrixWorld(true);
+  springFlowView.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+  springFlowFrustum.setFromProjectionMatrix(springFlowView);
+  const focal=cam.isPerspectiveCamera?height/(2*Math.tan(T.MathUtils.degToRad(cam.fov*.5))):0;
+  return springFlowBounds.some(sphere=>{
+   if(!springFlowFrustum.intersectsSphere(sphere))return false;
+   if(cam.isOrthographicCamera)return sphere.radius*height/Math.max(.001,(cam.top-cam.bottom))>10;
+   return sphere.radius*focal/Math.max(.001,cam.position.distanceTo(sphere.center))>15;
+  });
+ }
  const springFlowMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.78,depthWrite:false,roughness:.21,metalness:.015,forceSinglePass:true});
  springFlowMaterial.onBeforeCompile=shader=>{
+  shader.uniforms.springFlowTime=springFlowClock;
   shader.vertexShader='attribute vec4 info; attribute float flowEdge; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;')
-  shader.fragmentShader='varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.37;')
+  shader.fragmentShader='uniform float springFlowTime; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.37;')
  };
  const groups=[]
  const matrix=new T.Matrix4()
@@ -234,6 +251,11 @@ async function start(){
    flowMesh.name=name+' · water-film';flowMesh.castShadow=false;flowMesh.receiveShadow=true;
    if(single){flowMesh.matrixAutoUpdate=false;flowMesh.matrix.fromArray(instances[0])}
    else{instances.forEach((m,i)=>flowMesh.setMatrixAt(i,matrix.fromArray(m)));flowMesh.computeBoundingSphere()}
+   // This bounding sphere comes from only vertices referenced by the water film/froth index pass.
+   const flowBox=new T.Box3(),flowPoint=new T.Vector3(),flowPos=flowGeo.getAttribute('position');
+   for(const id of new Set(flowIndices))flowBox.expandByPoint(flowPoint.fromBufferAttribute(flowPos,id));
+   const flowSphere=flowBox.getBoundingSphere(new T.Sphere());
+   for(const instance of instances)springFlowBounds.push(flowSphere.clone().applyMatrix4(new T.Matrix4().fromArray(instance)));
    scene.add(flowMesh);
   }
  }
@@ -498,6 +520,12 @@ async function start(){
  window.onhashchange=()=>jump(Number(location.hash.slice(1))||0)
  jump(data.spot[initial]?initial:0)
  let prev=performance.now()
+ const springFlowEpoch=prev;let springFlowLast=-Infinity;
+ function springFlowDraw(t){
+  springFlowClock.value=Math.max(0,(t-springFlowEpoch)*.001);
+  springFlowLast=t;
+  renderer.render(scene,cam);
+ }
  const down=code=>+keys.has(code)
  function loop(t){
   requestAnimationFrame(loop)
@@ -534,7 +562,12 @@ async function start(){
    for(let i=2;i<drops.length;i+=3){drops[i]-=dt*(snow.value?1.5:12);if(drops[i]<-16)drops[i]+=32}
    weather.geometry.attributes.position.needsUpdate=true;weather.position.copy(pos);dirty=true
   }
-  if(!dirty)return
+  if(!dirty){
+   // Capped at 24 fps and only if the existing water is on-screen and large enough to matter.
+   // Idle animation does not re-run route, camera, plan, collision, UI or refresh logic.
+   if(!document.hidden&&t-springFlowLast>=1000/24&&springFlowVisible(cam,renderer.domElement.clientHeight))springFlowDraw(t);
+   return;
+  }
   cam.near=pos.z>38?.94:.115;cam.updateProjectionMatrix()
   cam.lookAt(pos.x-Math.sin(yaw)*Math.cos(pitch),pos.y+Math.cos(yaw)*Math.cos(pitch),pos.z+Math.sin(pitch))
   dome.position.copy(pos)
@@ -546,7 +579,7 @@ async function start(){
   const start=data.spot[$('spots').selectedIndex]
   const nearSpot=(place.startsWith('南区 · ')||place.startsWith('北区 · ')) && Math.hypot(pos.x-start[1],pos.y-start[2])<7
   $('place').textContent=(inPlan?((preset===158?'北区二层　':'南区一层　')+$('plan').getAttribute('aria-label')):arrived?finish+' · 已到达':tour&&route===square?(pos.x<-41?'钟楼弧廊':pos.x<-9?'克俭楼一层弧廊':pos.x<15?'跨路长廊':pos.y>34?'谦益楼架空段':'十字廊北段'):fly?place:physics.room(pos.x,pos.y,foot)||(tour&&route===north?'北区外廊':nearSpot?place:'校园步道'))+'　·　'+(fly?'飞行':'步行')+' '+pos.z.toFixed(1)+' m'
-  renderer.render(scene,cam);dirty=false
+  springFlowDraw(t);dirty=false
  }
  loop(prev);$('load').remove()
 }
