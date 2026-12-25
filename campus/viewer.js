@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6cb01c00'
-import {world} from './walk.js?rev=6cb01c00'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=eec5bad0'
+import {world} from './walk.js?rev=eec5bad0'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=6cb01c00')
+ const r=await fetch('./mesh.bin?rev=eec5bad0')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=6cb01c00'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=eec5bad0'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -161,6 +161,13 @@ async function start(){
  }
  const palette=Object.values(data.palette).map(([hex,t,scale,k,r,m,style])=>[...new T.Color('#'+hex).toArray(),t,scale,k,style])
  const towerGlass=new T.MeshStandardMaterial({color:0x315d71,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide,roughness:.16,metalness:.18});
+ const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z+.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,longitudinal*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,longitudinal*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamGrain=.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.));\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n ";
+
+ const springFlowMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.78,depthWrite:false,roughness:.21,metalness:.015,forceSinglePass:true});
+ springFlowMaterial.onBeforeCompile=shader=>{
+  shader.vertexShader='attribute vec4 info; attribute float flowEdge; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;')
+  shader.fragmentShader='varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.37;')
+ };
  const groups=[]
  const matrix=new T.Matrix4()
  for(const [name,off,count,len,instances] of data.meshes){
@@ -175,9 +182,11 @@ async function start(){
    for(let k=0;k<4;k++)tags[i*4+k]=p[k+3]
   }
   // Omit clear panes and fine net fabric from depth and shadow passes.
+  const flowIndices=[];
   let end=0
   for(let i=0;i<len;i+=3){
    const style=palette[ids[index[i]]][6]
+   if(style===38||style===39){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
    if(!isTowerGlass&&(style===1||style===11))continue
    index[end++]=index[i];index[end++]=index[i+1];index[end++]=index[i+2]
   }
@@ -199,6 +208,34 @@ async function start(){
   mesh.castShadow=!isTowerGlass&&!/LAND|远山/.test(name)
   mesh.receiveShadow=true
   scene.add(mesh)
+  if(flowIndices.length){
+   const flowGeo=new T.BufferGeometry();
+   for(const key of ['position','color','info'])flowGeo.setAttribute(key,geo.getAttribute(key));
+   flowGeo.setIndex(new T.BufferAttribute(new Uint32Array(flowIndices),1));
+   // Local film boundary alpha, derived entirely from its own triangle topology.
+   const edgeAlpha=new Float32Array(count).fill(1),edgeMap=new Map(),adj=new Map();
+   for(let i=0;i<flowIndices.length;i+=3){
+    const a=flowIndices[i],b=flowIndices[i+1],c=flowIndices[i+2];
+    if(palette[ids[a]][6]!==38)continue;
+    for(const [v,w] of [[a,b],[b,c],[c,a]]){
+     const key=Math.min(v,w)+':'+Math.max(v,w);
+     edgeMap.set(key,(edgeMap.get(key)||0)+1);
+     if(!adj.has(v))adj.set(v,new Set());if(!adj.has(w))adj.set(w,new Set());
+     adj.get(v).add(w);adj.get(w).add(v);
+    }
+   }
+   const boundary=new Set();
+   for(const [key,n] of edgeMap)if(n===1){for(const id of key.split(':'))boundary.add(+id)}
+   for(const v of boundary)edgeAlpha[v]=0;
+   for(const v of boundary)for(const w of adj.get(v)||[])if(edgeAlpha[w]>0)edgeAlpha[w]=.63;
+   flowGeo.setAttribute('flowEdge',new T.BufferAttribute(edgeAlpha,1));
+   flowGeo.computeVertexNormals();
+   const flowMesh=single?new T.Mesh(flowGeo,springFlowMaterial):new T.InstancedMesh(flowGeo,springFlowMaterial,instances.length);
+   flowMesh.name=name+' · water-film';flowMesh.castShadow=false;flowMesh.receiveShadow=true;
+   if(single){flowMesh.matrixAutoUpdate=false;flowMesh.matrix.fromArray(instances[0])}
+   else{instances.forEach((m,i)=>flowMesh.setMatrixAt(i,matrix.fromArray(m)));flowMesh.computeBoundingSphere()}
+   scene.add(flowMesh);
+  }
  }
  const dome=new T.Mesh(new T.SphereGeometry(1190,56,32),new T.MeshBasicMaterial({side:T.BackSide,fog:false,depthWrite:false}))
  dome.rotation.x=Math.PI/2
