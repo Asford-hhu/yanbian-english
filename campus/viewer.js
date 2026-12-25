@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=c9513b69'
-import {world} from './walk.js?rev=c9513b69'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=04d3a740'
+import {world} from './walk.js?rev=04d3a740'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=c9513b69')
+ const r=await fetch('./mesh.bin?rev=04d3a740')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=c9513b69'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=04d3a740'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -161,7 +161,7 @@ async function start(){
  }
  const palette=Object.values(data.palette).map(([hex,t,scale,k,r,m,style])=>[...new T.Color('#'+hex).toArray(),t,scale,k,style])
  const towerGlass=new T.MeshStandardMaterial({color:0x315d71,transparent:true,opacity:.48,depthWrite:false,side:T.DoubleSide,roughness:.16,metalness:.18});
- const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z-.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,(longitudinal+springFlowTime*.69)*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,(longitudinal+springFlowTime*.51)*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamPulse=flowNoise(vec2(flowP.x*43.+springFlowTime*.8,flowP.y*67.-springFlowTime*3.2));\n  float foamGrain=clamp(.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.))+.19*(foamPulse-.5),.10,.95);\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n ";
+ const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z-.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,(longitudinal+springFlowTime*.69)*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,(longitudinal+springFlowTime*.51)*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamPulse=flowNoise(vec2(flowP.x*43.+springFlowTime*.8,flowP.y*67.-springFlowTime*3.2));\n  float foamGrain=clamp(.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.))+.19*(foamPulse-.5),.10,.95);\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n \n  float st=round(flowTag.w);\n  if(st==39.){\n   float r=motionParam.x;\n   float ring=1.-smoothstep(.10,.30,abs(fract(r*2.7-springFlowTime*1.35)-.43));\n   float fade=1.-smoothstep(.29,1.0,r);\n   float speck=flowNoise(vec2(motionParam.y*23.+springFlowTime*.62,r*20.-springFlowTime*2.1));\n   diffuseColor.rgb=mix(vec3(.41,.66,.66),vec3(.88,.97,.95),ring*.52+speck*.48);\n   diffuseColor.a=clamp((.12+.59*ring)*fade*(.45+.55*speck),0.,.75);\n  }else if(st==40.){\n   float r=motionParam.x;\n   float phase=fract(r*3.1-springFlowTime*.88+.08*sin(motionParam.y*31.4));\n   float ripple=1.-smoothstep(.035,.13,abs(phase-.43));\n   float decay=(1.-smoothstep(.42,1.,r))*smoothstep(.02,.14,r);\n   float breakup=.55+.45*flowNoise(vec2(motionParam.y*14.,r*13.-springFlowTime*.37));\n   diffuseColor.rgb=mix(vec3(.18,.34,.35),vec3(.68,.87,.88),ripple*.88);\n   diffuseColor.a=(.015+.25*ripple)*decay*breakup;\n  }else if(st==41.){\n   float age=fract(springFlowTime*1.55+motionParam.y);\n   float pulse=1.-smoothstep(.045,.145,abs(motionParam.x-age));\n   float life=max(0.,sin(3.14159265*age));\n   diffuseColor.rgb=vec3(.71,.89,.90);\n   diffuseColor.a=.89*pulse*sqrt(life);\n  }\n  if(st>=39.&&diffuseColor.a<.009)discard;\n ";
 
  const springFlowClock={value:0};
  const springFlowBounds=[];
@@ -182,8 +182,8 @@ async function start(){
  const springFlowMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.78,depthWrite:false,roughness:.21,metalness:.015,forceSinglePass:true});
  springFlowMaterial.onBeforeCompile=shader=>{
   shader.uniforms.springFlowTime=springFlowClock;
-  shader.vertexShader='attribute vec4 info; attribute float flowEdge; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;')
-  shader.fragmentShader='uniform float springFlowTime; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.37;')
+  shader.vertexShader='attribute vec4 info; attribute float flowEdge; attribute vec2 flowMotion; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;motionParam=flowMotion;')
+  shader.fragmentShader='uniform float springFlowTime; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.32; if(round(flowTag.w)==40.||round(flowTag.w)==41.) roughnessFactor=.17;')
  };
  const groups=[]
  const matrix=new T.Matrix4()
@@ -203,7 +203,7 @@ async function start(){
   let end=0
   for(let i=0;i<len;i+=3){
    const style=palette[ids[index[i]]][6]
-   if(style===38||style===39){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
+   if(style>=38&&style<=41){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
    if(!isTowerGlass&&(style===1||style===11))continue
    index[end++]=index[i];index[end++]=index[i+1];index[end++]=index[i+2]
   }
@@ -246,6 +246,34 @@ async function start(){
    for(const v of boundary)edgeAlpha[v]=0;
    for(const v of boundary)for(const w of adj.get(v)||[])if(edgeAlpha[w]>0)edgeAlpha[w]=.63;
    flowGeo.setAttribute('flowEdge',new T.BufferAttribute(edgeAlpha,1));
+   // Per-component parameterisation from only the generated decorative water vertices.
+   // Local ellipse UV/radius for froth and ripples, ordered five vertices per spray ribbon row.
+   const motion=new Float32Array(count*2),motionAdj=new Map(),motionStyle=new Map();
+   for(let i=0;i<flowIndices.length;i+=3){
+    const a=flowIndices[i],b=flowIndices[i+1],c=flowIndices[i+2],style=palette[ids[a]][6];
+    if(style<39)continue;
+    for(const [v,w] of [[a,b],[b,c],[c,a]]){
+     if(!motionAdj.has(v))motionAdj.set(v,new Set());if(!motionAdj.has(w))motionAdj.set(w,new Set());
+     motionAdj.get(v).add(w);motionAdj.get(w).add(v);motionStyle.set(v,style);motionStyle.set(w,style);
+    }
+   }
+   const motionSeen=new Set();let dropNo=0;
+   for(const first of motionAdj.keys()){
+    if(motionSeen.has(first))continue;
+    const q=[first],component=[];motionSeen.add(first);
+    while(q.length){const v=q.pop();component.push(v);for(const w of motionAdj.get(v)||[])if(!motionSeen.has(w)){motionSeen.add(w);q.push(w)}}
+    component.sort((a,b)=>a-b);
+    const st=motionStyle.get(first),pos=geo.getAttribute('position');
+    if(st===41){
+     const rows=component.length/5,phase=(++dropNo*.61803398875)%1;
+     for(let i=0;i<component.length;i++){const v=component[i];motion[v*2]=Math.floor(i/5)/Math.max(1,rows-1);motion[v*2+1]=phase}
+    }else{
+     let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+     for(const v of component){const x=pos.getX(v),y=pos.getY(v);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+     for(const v of component){const x=(pos.getX(v)-(x0+x1)*.5)/Math.max(.0001,(x1-x0)*.5),y=(pos.getY(v)-(y0+y1)*.5)/Math.max(.0001,(y1-y0)*.5);motion[v*2]=Math.sqrt(x*x+y*y);motion[v*2+1]=Math.atan2(y,x)/6.2831853+.5}
+    }
+   }
+   flowGeo.setAttribute('flowMotion',new T.BufferAttribute(motion,2));
    flowGeo.computeVertexNormals();
    const flowMesh=single?new T.Mesh(flowGeo,springFlowMaterial):new T.InstancedMesh(flowGeo,springFlowMaterial,instances.length);
    flowMesh.name=name+' · water-film';flowMesh.castShadow=false;flowMesh.receiveShadow=true;
