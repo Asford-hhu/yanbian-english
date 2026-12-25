@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=145684ad'
-import {world} from './walk.js?rev=145684ad'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=f28e4176'
+import {world} from './walk.js?rev=f28e4176'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=145684ad')
+ const r=await fetch('./mesh.bin?rev=f28e4176')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=145684ad'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=f28e4176'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -111,6 +111,15 @@ async function start(){
      diffuseColor.rgb*=shade;
      totalEmissiveRadiance+=diffuseColor.rgb*(.046+.52*bounce);
     }
+   }
+   if(style==37.){
+    vec2 panel=gridPos.xz/vec2(1.08,.72)+vec2(.17,.29);
+    vec2 fracp=fract(panel);
+    float edge=min(min(fracp.x,1.-fracp.x),min(fracp.y,1.-fracp.y));
+    float aa=clamp(max(fwidth(panel.x),fwidth(panel.y))*.42,.001,.045);
+    float joined=smoothstep(max(0.,.005-aa),.018+aa,edge);
+    float tint=.968+.064*fract(sin(dot(floor(panel),vec2(17.17,91.37)))*4375.319);
+    diffuseColor.rgb*=mix(.55,tint,joined);
    }
    if(style==34.){
     float b=0.79+0.21*smoothstep(.004,.048,min(fract(gridPos.x*15.),1.-fract(gridPos.x*15.)));
