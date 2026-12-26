@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:,"><title>清中漫游 · 清远市第一中学</title>
 <style>
@@ -35,6 +35,7 @@ select:hover{background-color:#225865}select option{color:white;background:#1127
  #tour{padding-inline:5px}
  header button,header select{font-size:14px;min-height:36px}
 }
+#plantCompare{position:fixed;right:12px;top:68px;z-index:10;min-height:42px;padding:9px 13px;border-radius:10px;border:1px solid #657f75;background:#17352fe8;color:#e7f2e7;text-decoration:none;font:600 15px system-ui,sans-serif;box-shadow:0 2px 12px #101d1d44}#plantCompare:hover,#plantCompare:focus-visible{background:#34604c;outline:2px solid #d2eed2}@media(max-width:540px){#plantCompare{top:99px;right:10px;min-height:38px;padding:7px 10px;font-size:14px}}
 </style></head>
 <body><div id="load"><b>清远市第一中学</b><span id="progress">正在载入校园建筑与步行路线…</span></div>
 <svg id="plan" aria-label="南区首层通道图，绿色主线由行雅书吧通往明诚楼，虚线为支路"><path id="links" class="side"/><path id="outline" class="edge"/><path id="mainline" class="line"/></svg>
@@ -42,7 +43,7 @@ select:hover{background-color:#225865}select option{color:white;background:#1127
 <select id="spots" aria-label="选择场景"></select>
 <select id="sky" aria-label="天色"><option>日间</option><option>晚霞</option><option>夜间</option><option>小雨</option><option>飘雪</option></select>
 <button id="cut" aria-pressed="false" title="剖切上部建筑，查看一层通道">只看一层</button>
-<select id="trail" aria-label="选择漫游路线"><option value="circuit">平台 · 两处弧廊环线</option><option value="terrace">立德 A 经平台至 C</option><option value="bridgeA">立德 A 至弧廊</option><option value="bridgeB">立德 B 至弧廊</option><option value="bridgeC">立德 C 至弧廊</option><option value="fromGate">五常横廊经报告厅至广场</option><option value="hall">书吧经报告厅至广场</option><option value="exit">报告厅后门经右侧坡道至广场</option><option value="backstage">小广场左梯至后台</option><option value="gym">书吧至行健楼</option><option value="staff">书吧经行知至立达</option><option value="teaching">行美至行雅</option><option value="south">书吧 至 宿舍</option><option value="gallery">书吧 至 食堂一楼</option><option value="upper">书吧 至 食堂二楼</option><option value="west">钟楼侧梯 至 二楼</option><option value="east">跨路侧梯 至 二楼</option><option value="garden">叠泉池 至 生物园</option><option value="square">钟楼 至 十字廊</option><option value="north">克勤 至 立德</option></select><button id="tour">沿廊漫游</button><button id="mode">飞行</button><button id="home">全景</button><button id="hide">净屏</button></header>
+<select id="trail" aria-label="选择漫游路线"><option value="circuit">平台 · 两处弧廊环线</option><option value="terrace">立德 A 经平台至 C</option><option value="bridgeA">立德 A 至弧廊</option><option value="bridgeB">立德 B 至弧廊</option><option value="bridgeC">立德 C 至弧廊</option><option value="fromGate">五常横廊经报告厅至广场</option><option value="hall">书吧经报告厅至广场</option><option value="exit">报告厅后门经右侧坡道至广场</option><option value="backstage">小广场左梯至后台</option><option value="gym">书吧至行健楼</option><option value="staff">书吧经行知至立达</option><option value="teaching">行美至行雅</option><option value="south">书吧 至 宿舍</option><option value="gallery">书吧 至 食堂一楼</option><option value="upper">书吧 至 食堂二楼</option><option value="west">钟楼侧梯 至 二楼</option><option value="east">跨路侧梯 至 二楼</option><option value="garden">叠泉池 至 生物园</option><option value="square">钟楼 至 十字廊</option><option value="north">克勤 至 立德</option></select><button id="tour">沿廊漫游</button><button id="mode">飞行</button><button id="home">全景</button><button id="hide">净屏</button><a id="plantCompare" href="./vegetation/" title="查看VR实景参考树形（未摆放）">树型对照</a></header>
 <footer><div class="panel" id="place"></div><div id="help" class="panel"><small>拖动环视　WASD 移动　Shift 加速　空格 跳跃　Q / E 降升　F 飞行 / 步行　H 净屏</small></div></footer>
 <div id="pad"><button data-k="KeyQ">降</button><button data-k="KeyW">↑</button><button data-k="KeyE">升</button><button data-k="KeyA">←</button><button data-k="KeyS">↓</button><button data-k="KeyD">→</button></div>
 <button hidden id="portal"></button>

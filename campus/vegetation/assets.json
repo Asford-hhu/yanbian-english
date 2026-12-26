@@ -1,0 +1,65 @@
+[
+  {
+    "description": "多个基部细干向上分叉，狭长深绿色叶片沿细枝分布，冠形近扇形、内部透光",
+    "name": "丛生窄长叶小乔木",
+    "lod": [
+      {
+        "leaves": 5184,
+        "file": "PL29_LOD0.glb",
+        "triangles": 215200,
+        "level": 0
+      },
+      {
+        "leaves": 450,
+        "file": "PL29_LOD1.glb",
+        "triangles": 10580,
+        "level": 1
+      }
+    ],
+    "id": "PL29",
+    "preview": "PL29.jpg",
+    "area": "叠泉池周边绿化景观"
+  },
+  {
+    "description": "多根高而细的深绿直立秆，明显节段与侧枝，狭披针叶呈轻薄层次",
+    "name": "高秆细叶竹状丛生植株",
+    "lod": [
+      {
+        "leaves": 10880,
+        "file": "PL30_LOD0.glb",
+        "triangles": 505784,
+        "level": 0
+      },
+      {
+        "leaves": 640,
+        "file": "PL30_LOD1.glb",
+        "triangles": 23680,
+        "level": 1
+      }
+    ],
+    "id": "PL30",
+    "preview": "PL30.jpg",
+    "area": "叠泉池周边绿化景观"
+  },
+  {
+    "description": "单主干较浅灰，树冠不规则偏疏，枝条可见，小型绿叶在枝梢成簇，不是球形冠",
+    "name": "浅灰干疏冠阔叶乔木",
+    "lod": [
+      {
+        "leaves": 5040,
+        "file": "PL31_LOD0.glb",
+        "triangles": 210348,
+        "level": 0
+      },
+      {
+        "leaves": 480,
+        "file": "PL31_LOD1.glb",
+        "triangles": 11580,
+        "level": 1
+      }
+    ],
+    "id": "PL31",
+    "preview": "PL31.jpg",
+    "area": "叠泉池周边绿化景观"
+  }
+]
