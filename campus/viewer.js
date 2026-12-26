@@ -1,6 +1,6 @@
 ﻿import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6277afab'
-import {world} from './walk.js?rev=6277afab'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=9898b3ae'
+import {world} from './walk.js?rev=9898b3ae'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -11,7 +11,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(){
- const r=await fetch('./mesh.bin?rev=6277afab')
+ const r=await fetch('./mesh.bin?rev=9898b3ae')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -34,7 +34,7 @@ async function start(){
  sun.shadow.bias=-.00012
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
- const [data,bin]=await Promise.all([source('world.json?rev=6277afab'),unpackMesh()])
+ const [data,bin]=await Promise.all([source('world.json?rev=9898b3ae'),unpackMesh()])
  const physics=world(data)
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
@@ -185,7 +185,7 @@ async function start(){
   shader.vertexShader='attribute vec4 info; attribute float flowEdge; attribute vec2 flowMotion; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;motionParam=flowMotion;')
   shader.fragmentShader='uniform float springFlowTime; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.32; if(round(flowTag.w)==40.||round(flowTag.w)==41.) roughnessFactor=.17;')
  };
- const groups=[]
+ const groups=[],plantLods=[]
  const matrix=new T.Matrix4()
  for(const [name,off,count,len,instances] of data.meshes){
   const isTowerGlass=name.includes("透明梯塔玻璃");
@@ -211,7 +211,8 @@ async function start(){
   geo.computeVertexNormals()
   geo.setAttribute('color',new T.BufferAttribute(colors,3,true))
   geo.setAttribute('info',new T.BufferAttribute(tags,4))
-  const single=instances.length===1
+  const plantLod=name.startsWith('VEG|');
+  const single=instances.length===1&&!plantLod
   const mat=isTowerGlass?towerGlass:material
   const mesh=single?new T.Mesh(geo,mat):new T.InstancedMesh(geo,mat,instances.length)
   mesh.name=name
@@ -222,7 +223,8 @@ async function start(){
    if(/木桌|双层床|升降桌|网罩|报告席|books_|室内·|场馆座椅|绿面黄凳|seat_|课堂|餐桌|课桌|置物|书桌|讲台|空间网架/.test(name))groups.push([mesh,instances,38])
    else if(/班窗|双门|AC·|花槽|阳台/.test(name))groups.push([mesh,instances,104])
   }
-  mesh.castShadow=!isTowerGlass&&!/LAND|远山/.test(name)
+  if(plantLod){plantLods.push([mesh,instances,name.endsWith('|near')]);mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;}
+  mesh.castShadow=!isTowerGlass&&!/LAND|远山/.test(name)&&!name.endsWith('|far')
   mesh.receiveShadow=true
   scene.add(mesh)
   if(flowIndices.length){
@@ -315,6 +317,8 @@ async function start(){
   last.x=Infinity;dirty=true
  }
  function refresh(){
+  for(const [mesh,instances,near] of plantLods){let k=0;for(const a of instances){const d=(pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2;const isNear=d<34*34;if(isNear===near)mesh.setMatrixAt(k++,matrix.fromArray(a))}mesh.count=k;mesh.visible=k>0;mesh.instanceMatrix.needsUpdate=true;}
+
   for(const [mesh,instances,r] of groups){
    let k=0
    for(const a of instances)if((renderer.localClippingEnabled && /绿面黄凳/.test(mesh.name)) || (pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2<r*r)mesh.setMatrixAt(k++,matrix.fromArray(a))
