@@ -1,12 +1,12 @@
 import * as T from './three.module.js'
 
 const tones={
-  brick:'9f413b',oldred:'903630',tile:'9c4037',cherry:'913937',cinnabar:'aa4d3b',coral:'9c4742',
+  brick:'b45142',oldred:'a4463a',tile:'af4c3d',cherry:'b45246',cinnabar:'b1513e',coral:'ba5c4e',
   roof:'374a58',slate:'374d5c',tileedge:'303f4e',dome:'c0c6c9',trunk:'584536',bough:'62503f',
   window:'162d37',darkglass:'152c34',glass2:'1a3845',blueglass:'204357',shade:'192c36',frame:'24303d',
   leaf0:'628036',leaf1:'355024',leaf2:'4f6a26',leaf3:'829939',leaf4:'2a4720',leaf5:'6e8326',leaf6:'405f29',
-  grass:'596933',hedge:'395126',green:'456027',shrub:'50632a',azalea:'8b2350',lily:'587a2f',
-  courtpave:'805d47',hall_chestnut_units:'7b5344',paver:'86533f',granite:'b2aa9b',asphalt:'4e5151',
+  grass:'607437',hedge:'375727',green:'456027',shrub:'50632a',azalea:'8b2350',lily:'587a2f',
+  courtpave:'8d6651',hall_chestnut_units:'79513f',paver:'935e48',granite:'b7afa0',asphalt:'73777b',
   limestone:'c4bdae',white:'e8e5dc',stone:'8a887f',vr_garden_olive_water:'506327',water:'294c49'
 }
 export function paletteOf(data){
@@ -80,6 +80,23 @@ float fleck(vec2 p){
   vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
   v+=dot(v,v.yzx+33.33);
   return fract((v.x+v.y)*v.z);
+}
+
+// 对齐物理砖宽、灰缝与点状骨料。超过像素分辨率后淡出，防止远景跳纹。
+float wearField(vec2 p){
+  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(fleck(i),fleck(i+vec2(1.,0.)),f.x),mix(fleck(i+vec2(0.,1.)),fleck(i+1.),f.x),f.y);
+}
+float straightGrid(vec2 p,vec2 size,float gap){
+  vec2 t=p/size,w=max(fwidth(t),vec2(.0001));
+  vec2 edge=.5-abs(fract(t)-.5),g=.5*gap/size;
+  vec2 line=(1.-smoothstep(max(vec2(0.),g-w*.51),g+w*.51,edge))*min(vec2(1.),1.88*g/w);
+  line*=1.-smoothstep(vec2(.35),vec2(.96),w);
+  return max(line.x,line.y);
+}
+float grit(vec2 p,float frequency){
+  float fade=1.-smoothstep(.26,1.45,length(fwidth(p))*frequency);
+  return (fleck(floor(p*frequency))-.5)*fade;
 }
 float courses(vec2 p,vec2 dims,float gap,out float patina){
   vec2 tile=p/dims;
@@ -158,10 +175,14 @@ if(style==11.)discard;
 
 if(tex==1. && n.z<.36){
   float stain;
-  float joint=courses(vec2(campusPoint.x+campusPoint.y,campusPoint.z),vec2(.231,.063),.0045,stain);
-  diffuseColor.rgb*=1.+.22*stain;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.48,.364,.292),.65*joint);
-  heightM=.001*grain-.0036*joint;
+  vec2 faceXY=vec2(dot(campusPoint.xy,normalize(vec2(front.y,-front.x))),campusPoint.z);
+  float joint=courses(faceXY,vec2(.232,.062),.0052,stain);
+  float weathering=wearField(faceXY*vec2(3.3,.62));
+  float salt=pow(smoothstep(.58,.98,weathering),2.)*.13;
+  float mineral=grit(faceXY,118.);
+  diffuseColor.rgb*=(.885+.175*weathering+.21*stain+.12*mineral);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.493,.397),clamp(.73*joint+salt,.0,.93));
+  heightM=.0011*grain-.0048*joint+.0009*mineral;
 }else if(tex==9. || style==32.){
   float stain;
   float joint=courses(uv,vec2(.214,.107),.006,stain);
@@ -185,6 +206,64 @@ if(tex==1. && n.z<.36){
 }else if((tex==2.||tex==11.||tex==0.||tex==3.)&&style!=15.){
   heightM=(tex==0.?.0016:.0042)*grain;
 }
+
+if(tex==3.&&style==13.){
+  float chip=grit(uv,141.)+.49*grit(uv,47.);
+  float worn=wearField(uv*.56);
+  diffuseColor.rgb*=.88+.21*worn+.65*chip;
+  heightM+=.0028*chip;
+}else if(style==46.){
+  float stain;
+  float joint=courses(uv,vec2(.235,.113),.009,stain);
+  float damp=smoothstep(.4,.82,.73*wearField(uv*1.56)+.27*wearField(uv*5.4));
+  float grainQ=grit(uv,93.);
+  diffuseColor.rgb*=(.97+.92*stain+.25*grainQ)*(1.-joint*.62);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.034,.041,.022),damp*.61);
+  heightM=.0038*grain-.007*joint+.002*grainQ;
+  moisture=.12*damp;
+}else if(style==47.){
+  float stoneQ=grit(uv,118.)+.54*grit(uv,32.);
+  float grime=wearField(uv*1.64);
+  diffuseColor.rgb*=.81+.29*grime+.37*stoneQ;
+  heightM=.0037*grain+.0022*stoneQ;
+}else if(style==48.){
+  vec2 origin=campusPoint.y< -84.?vec2(2.6,-85.91):campusPoint.y< -79.?vec2(-3.76,-82.1):campusPoint.y< -73.?vec2(4.73,-75.64):campusPoint.x<0.?vec2(-2.15,-69.41):vec2(3.72,-69.8);
+  vec2 p=campusPoint.xy-origin;
+  float r=length(p),bin=floor(r/.044);
+  float count=max(3.,floor((bin+.5)*9.277+.5));
+  vec2 t=vec2(atan(p.y,p.x)*count/6.283185+mod(bin,2.)*.5,r/.044);
+  float aa=clamp(length(fwidth(p))/.031,.02,1.);
+  float tone=fleck(floor(t));
+  vec2 center=vec2(.417+.17*tone,.417+.17*fleck(floor(t)+1.));
+  float stoneQ=1.-smoothstep(.371-aa*.17,.531+aa*.23,length((fract(t)-center)*vec2(1.,.95)));
+  vec3 shade=mix(diffuseColor.rgb,vec3(.43,.39,.32),.13+.57*step(.82,tone));
+  vec3 pebbles=mix(vec3(.043,.047,.038),shade*(.71+.55*tone),stoneQ);
+  diffuseColor.rgb=mix(pebbles,diffuseColor.rgb*.79,aa);
+  heightM=stoneQ*.006*(1.-aa);
+}else if(style==49.||style==50.||style==52.||style==54.){
+  vec2 dims=(style==54.)?vec2(.199,.098):(style==52.?vec2(.603):vec2(.80));
+  float joint=straightGrid(uv,dims,style==52.?.0036:.0024);
+  float level=fleck(floor(uv/dims));
+  diffuseColor.rgb*=(.961+.072*level)*(1.-.44*joint);
+  heightM=-.0026*joint+.00021*grain;
+}else if(style==51.){
+  float chip=grit(uv,198.)+.6*grit(uv,75.);
+  diffuseColor.rgb*=1.+chip*.94;
+  heightM=.0007*chip;
+}else if(style==53.){
+  float vein=wearField(uv*vec2(8.,1.27));
+  diffuseColor.rgb*=.61+.72*vein;
+  heightM=.016*grain+.012*vein;
+}else if(style==55.){
+  vec2 woodUV=vec2(gridPos.x+gridPos.y,gridPos.z);
+  float fibers=wearField(woodUV*vec2(46.7,2.8));
+  diffuseColor.rgb*=.704+.571*fibers;
+  heightM=.0019*fibers;
+}
+if(campusPoint.z>0.9 && campusPoint.z<5.65 && campusPoint.x>=40. && campusPoint.x<59.35 && campusPoint.y< -161. && campusPoint.x+campusPoint.y> -140.59){
+  float lamp=(style==49.||style==50.)?.19:.38+.32*max(0.,front.z);
+  totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.933,.851)*lamp;
+}
 if(style==7.){
   float varied=.91+.09*sin(2.9*campusPoint.z+campusPoint.x*3.)+.055*sin(4.*campusPoint.y+campusPoint.x*2.3);
   diffuseColor.rgb*=varied;
@@ -203,7 +282,7 @@ if(style==1.&&campusPoint.z>4.4&&campusPoint.z<21.){
   vec3 tint=mix(vec3(.95,.651,.316),vec3(.61,.78,.98),step(.82,roomCode));
   totalEmissiveRadiance+=lit*tint*night*.75;
 }
-if(rain>0. && n.z>.55 && (style==13. || tex==3. || tex==5. || style==32.)){
+if(rain>0. && n.z>.55 && (style==13. || tex==3. || tex==5. || style==32. || style==46. || style==47. || style==48.)){
   moisture=rain*(.61+.39*smoothstep(.28,.53,texture(atlas,vec3(uv*.19,11.)).r));
   diffuseColor.rgb*=1.-moisture*.28;
 }
@@ -270,6 +349,18 @@ if(style==35. || style==9.){
     outgoingLight+=sky*diffuseColor.rgb*(.32+.2*fresnel)*finish.b;
   }else outgoingLight=mix(outgoingLight,sky,.18*moisture*(.17+fresnel));
 }
+
+if((style==49.||style==50.) && n.z>.965 && abs(campusPoint.z-.994)<.028 && abs(reflectionZ-.994)<.004){
+  vec4 h=reflectionVP*vec4(campusPoint,1.);
+  vec2 st=h.xy/h.w*.5+.5;
+  float inBounds=smoothstep(.0,.086,min(min(st.x,st.y),min(1.-st.x,1.-st.y)));
+  vec2 q=vec2(.00154,.00208);
+  vec3 reflected=.38*texture2D(reflectionTex,st).rgb+.155*(
+    texture2D(reflectionTex,st+q).rgb+texture2D(reflectionTex,st-q).rgb+
+    texture2D(reflectionTex,st+vec2(q.x,-q.y)).rgb+texture2D(reflectionTex,st+vec2(-q.x,q.y)).rgb);
+  float f=pow(1.-abs(viewRay.z),3.);
+  outgoingLight=mix(outgoingLight,reflected,(style==50.?.225+.48*f:.125+.46*f)*inBounds);
+}
 if(style>=43.&&style<=45.){
   float layer=style-43.;
   vec2 xy=campusPoint.xy;
@@ -302,13 +393,15 @@ export function surfaces(u){
           #include <roughnessmap_fragment>
           roughnessFactor=clamp(finish.g+.048*(grain-1.),.065,1.);
           if(style==15.)roughnessFactor=.28;
+          if(style==49.||style==50.)roughnessFactor=clamp(.114+.023*(grain-1.),.08,.185);
+          if(tex==1.)roughnessFactor=.55+.085*(grain-1.);
           if(style==35.||style==9.)roughnessFactor=.13;
           roughnessFactor=mix(roughnessFactor,.14,moisture);`)
         .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=finish.b;')
         .replace('#include <normal_fragment_maps>',bump)
         .replace('#include <aomap_fragment>',finishLight)
         .replace('#include <opaque_fragment>',glints)
-        .replace('#include <fog_fragment>','if(style<43. || skyMode>2.){\n#include <fog_fragment>\n}')
+        .replace('#include <fog_fragment>','if(style<43. || style>45. || skyMode>2.){\n#include <fog_fragment>\n}')
     }
   }
   return {main,glass}
@@ -337,10 +430,19 @@ export function groundLight(data){
     g.restore()
   }
   for(const [key,,,,instances] of data.meshes){
+    if(key.startsWith('V05|植栽·') && key.endsWith('|near')){
+      for(const m of instances){
+        const r=(key.includes('沿阶草')?.41:key.includes('竹丛')?1.11:.84)*Math.hypot(m[0],m[1])
+        spot(m[12],m[13],r,'#001400c4')
+      }
+    }
     if(!/^VEG\|tree.*near$|^QY_DETAIL\|树冠/.test(key))continue
     for(const m of instances)spot(m[12],m[13],2.28,'#002500db')
   }
   g.globalCompositeOperation='lighter'
+  // 校道路灯和中轴草坪灯只影响夜间的地面光斑。
+  for(const [x,y] of [[-41.08,-50.61],[-41.33,-33.46],[-32.41,-29.08],[-32.69,-57.12],[-41.23,-86.44],[-117.73,-116.5],[-137.4,-116.18],[-163.38,-116.41],[-145.23,-126.42],[-124.65,-126.42],[-31.04,-117.85],[19.58,-194.29],[-18.88,-185.17],[19.19,-157.2],[-18.89,-154.23]])spot(x,y,5.9,'#ff00008d')
+  for(let i=0;i<6;i++)for(const x of [-4.28,4.28])spot(x,-138.11-i*12.61,2.9,'#ff000068')
   for(const [x,y,z,power,,reach] of data.light){
     if(z<5.3&&z>1.5)spot(x,y,Math.min(7,reach*.79),'#ff0000'+Math.min(159,Math.round(80*power)).toString(16).padStart(2,'0'))
   }

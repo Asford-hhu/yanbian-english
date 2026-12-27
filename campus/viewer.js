@@ -1,10 +1,10 @@
-import {connectAlbum,selectPhoto} from './album.js?rev=d6c15a73'
-import {canopy} from './canopy.js?rev=d6c15a73'
-import {waterView} from './reflections.js?rev=d6c15a73'
-import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=d6c15a73'
+import {connectAlbum,selectPhoto} from './album.js?rev=7f76e64d'
+import {canopy} from './canopy.js?rev=7f76e64d'
+import {waterView} from './reflections.js?rev=7f76e64d'
+import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=7f76e64d'
 import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=d6c15a73'
-import {world} from './walk.js?rev=d6c15a73'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=7f76e64d'
+import {world} from './walk.js?rev=7f76e64d'
 const $=id=>document.getElementById(id)
 const keys=new Set()
 const V=T.Vector3
@@ -15,7 +15,7 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(file){
- const r=await fetch('./'+file+'.bin?rev=d6c15a73')
+ const r=await fetch('./'+file+'.bin?rev=7f76e64d')
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -42,13 +42,13 @@ async function start(){
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
  const [data,bin,detail,ambient,landscape,grounds]=await Promise.all([
-    source('world.json?rev=d6c15a73'),unpackMesh('mesh'),unpackMesh('details'),unpackMesh('ambient'),unpackMesh('landscape'),source('landscape.json?rev=d6c15a73')
+    source('world.json?rev=7f76e64d'),unpackMesh('mesh'),unpackMesh('details'),unpackMesh('ambient'),unpackMesh('landscape'),source('landscape.json?rev=7f76e64d')
  ])
  const extra=new Set(data.extraMeshes)
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
  const physics=world(data)
- if(data.decorativeStone){const {addStoneInscription}=await import('./stone_art.js?rev=d6c15a73');await addStoneInscription(T,scene,data.decorativeStone)}
+ if(data.decorativeStone){const {addStoneInscription}=await import('./stone_art.js?rev=7f76e64d');await addStoneInscription(T,scene,data.decorativeStone)}
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
  const [maps,paverMaps]=await Promise.all([
@@ -164,7 +164,8 @@ async function start(){
   geo.setAttribute('color',new T.BufferAttribute(colors,3,true))
   geo.setAttribute('info',new T.BufferAttribute(tags,4))
   geo.setAttribute('surfaceData',new T.BufferAttribute(properties,3,true))
-  const plantLod=name.startsWith('VEG|')
+  const smallPlant=name.startsWith('V05|植栽·')
+  const plantLod=name.startsWith('VEG|')||smallPlant
   const single=instances.length===1&&!plantLod
   function assemble(g,mat){
     const obj=single?new T.Mesh(g,mat):new T.InstancedMesh(g,mat,instances.length)
@@ -179,18 +180,19 @@ async function start(){
   mesh.name=name
   if(plantLod){
     const shrub=name.includes('springPL')
-    plantLods.push([mesh,instances,name.endsWith('|near'),shrub])
+    const reach=smallPlant?(/苏铁|竹丛/.test(name)?24:/蕨|阔叶/.test(name)?14:9):0
+    plantLods.push([mesh,instances,name.endsWith('|near'),shrub,reach])
     mesh.count=0;mesh.visible=false;mesh.frustumCulled=false
   }else if(!single){
     if(/木桌|双层床|升降桌|网罩|报告席|books_|室内·|场馆座椅|绿面黄凳|seat_|课堂|餐桌|课桌|置物|书桌|讲台|空间网架/.test(name))groups.push([mesh,instances,36])
     else if(/班窗|双门|AC·|花槽|阳台|外机及支架/.test(name))groups.push([mesh,instances,122])
     else if(/实景PL16|实景PL31|实景PL29/.test(name))groups.push([mesh,instances,34])
     else if(/实景PL23/.test(name))groups.push([mesh,instances,46])
-    else if(name==='QY_DETAIL|树冠')groups.push([mesh,instances,145])
-    else if(name==='QY_DETAIL|草叶')groups.push([mesh,instances,18])
+    else if(name==='QY_DETAIL|树冠')groups.push([mesh,instances,108])
+    else if(name==='QY_DETAIL|草叶'||name==='V05|草叶')groups.push([mesh,instances,18])
   }
   if(end){
-    mesh.castShadow=!/LAND|远山|滨水人字砖|灰褐砖圈|草叶/.test(name)&&!name.endsWith('|far')
+    mesh.castShadow=!/LAND|远山|滨水人字砖|灰褐砖圈|草叶|校道·标线与侧石|卵石分带|草层落叶/.test(name)&&!name.endsWith('|far')
     mesh.receiveShadow=true
     scene.add(mesh)
   }
@@ -281,8 +283,9 @@ async function start(){
  const poolView=waterView(renderer,scene,cam,uniforms,weather)
  const last=new V(Infinity,0,0)
  let resetMirror=true
- // 使用与 Cycles 七个机位对应的阳光方向；旧机位继续使用原来的一组天色。
- const directions=[[-.46,-.66,1.93],[.96,-.89,.92],[-.70,-.82,1.43],[.95,-.43,1.18],[.60,-1,.49]]
+ // 新摄影机位与 Cycles 共用太阳方向。原机位的天色保持不变。
+ const directions=[[-.46,-.66,1.93],[.96,-.89,.92],[-.70,-.82,1.43],[.95,-.43,1.18],[.60,-1,.49],null,null,
+   [-.24,-.59,1.43],[.16,.43,1.34],[-.66,-.84,1.1],[-.37,-.74,1.3],[-.70,-.82,1.43],[-.70,-.82,1.43]]
  function light(){
   const i=$('sky').selectedIndex
   night.value=[0,.44,1,.088,0][i]
@@ -296,7 +299,12 @@ async function start(){
   hemi.intensity=[1.47,1.01,.49,1.69,1.98][i]
   hemi.color.set([0xe5efff,0xc8d2ff,0x91a8e7,0xdfeaf7,0xe5f3ff][i])
   hemi.groundColor.set([0xc9b9a6,0xa38177,0x756d7c,0xb1b0ae,0xd7dee6][i])
-  const set=i===0?directions[preset-data.photoStart]:null
+  const photo=preset-data.photoStart
+  const set=i===0?directions[photo]:null
+  if(i===0&&photo>=7){
+    sun.intensity=[2.99,1.94,2.71,2.18,3.23,3.27][photo-7]??3.28
+    hemi.intensity=[1.79,2.23,1.94,2.04,1.64,1.61][photo-7]??1.47
+  }
   direction.fromArray(set||[[.49,-.7,1.14],[-1,-.055,.17],[-1,-.34,.23],[-.6,-.3,1],[.4,-.7,.8]][i]).normalize()
   scene.fog.color.set([0xc2d1da,0x908198,0x1c304e,0x9cafbb,0xe1ebf4][i])
   scene.fog.density=[.00148,.0021,.0037,.0051,.0046][i]
@@ -304,13 +312,13 @@ async function start(){
   last.x=Infinity;dirty=true;resetMirror=true
  }
  function refresh(){
-  for(const [mesh,instances,near,shrub] of plantLods){
+  for(const [mesh,instances,near,shrub,reach] of plantLods){
     let k=0
-    const r=shrub?(high?7.8:2.1):(high?38:22)
-    const far=shrub?(high?121:78):Math.max(212,pos.z+125)
+    const r=reach?reach*(high?1:.52):shrub?(high?7.8:2.1):(high?38:22)
+    const far=reach?(high?72:49):shrub?(high?121:78):Math.max(212,pos.z+125)
     for(const a of instances){
       const d=(pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2
-      if((d<r*r)===near&&(d<far*far||pos.z>91))mesh.setMatrixAt(k++,matrix.fromArray(a))
+      if((d<r*r)===near&&(d<far*far||(!reach&&pos.z>91)))mesh.setMatrixAt(k++,matrix.fromArray(a))
     }
     mesh.count=k;mesh.visible=k>0;mesh.instanceMatrix.needsUpdate=true
   }
@@ -441,7 +449,7 @@ async function start(){
      const photo=i-data.photoStart
      selectPhoto(photo)
      $('sky').selectedIndex=photo===5?1:photo===6?2:0
-     $('trail').value=['garden','square','arch','garden','gallery','square','garden'][photo]
+     $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'square'
    }
    else if(name.includes('左梯后台'))$('trail').value='backstage'
     else if(name.includes('行雅中庭') && i>=166)$('trail').value='gallery'

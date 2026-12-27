@@ -50,7 +50,7 @@ kbd,#plantCompare span{color:#c4d4d5}
 #plan text{font-size:13px;text-anchor:middle;fill:white;font-weight:600;paint-order:stroke;stroke:#112731;stroke-width:5;stroke-linejoin:round}
 
 /* 先显示同机位静帧，漫游准备好后再交给 WebGL */
-#load{position:fixed;inset:0;z-index:6;display:flex;align-items:end;padding:clamp(28px,7vw,120px);background:linear-gradient(26deg,#07191ef7 1%,#0a2125b8 23%,#0a1b1d21 80%),url('./photos/cover.jpg') center/cover,#142e33}
+#load{position:fixed;inset:0;z-index:6;display:flex;align-items:end;padding:clamp(28px,7vw,120px);background:linear-gradient(26deg,#07191ef7 1%,#0a2125b8 23%,#0a1b1d21 80%),url('./photos/cover.jpg?rev=7f76e64d') center/cover,#142e33}
 .splash h1{font-size:clamp(31px,4.6vw,76px);font-weight:570;letter-spacing:.06em;line-height:1.15;margin:17px 0 22px}
 .emblem,.filmhead span{display:flex;align-items:center;gap:9px;letter-spacing:.15em}
 .splash .line{width:min(78vw,300px);height:2px;margin:13px 0 26px;background:#ffffff38;overflow:hidden}
@@ -78,16 +78,19 @@ kbd,#plantCompare span{color:#c4d4d5}
 .caption{display:grid;gap:5px;min-width:140px}
 .caption b{font-size:19px;letter-spacing:.055em;font-weight:550}
 .caption small{color:#b7c8c4;letter-spacing:.12em}
-#film{display:flex;gap:6px;align-items:center;justify-content:center}
+#film{display:flex;gap:5px;align-items:center;justify-content:safe center;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#738481 transparent;padding:3px 0;scroll-snap-type:x proximity}
+#film button{flex:0 0 auto;scroll-snap-align:center}
+.caption,#explore{flex-shrink:0}
+#film button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 #film button{display:block;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;opacity:.58;min-height:0}
 #film [aria-current="true"],#film button:hover{opacity:1}
 #film [aria-current="true"]{border-color:var(--gold)}
-#film img{display:block;width:clamp(44px,5vw,94px);aspect-ratio:3/2;object-fit:cover}
+#film img{display:block;width:clamp(42px,calc((90vw - 408px) / 13),84px);aspect-ratio:3/2;object-fit:cover}
 #explore{height:44px;padding:0 17px}
 @media(max-width:895px){
   #brand span{display:none}#spots{width:195px}#place{font-size:13px}
   #trail{width:175px}#photoInfo{display:grid;grid-template-columns:1fr auto}
-  #film{order:-1;grid-column:1/-1}#film img{width:clamp(32px,10vw,76px)}
+  #film{order:-1;grid-column:1/-1}#film img{width:clamp(48px,6vw,70px)}
 }
 @media(max-width:740px),(pointer:coarse){
   :root{--pad:max(10px,env(safe-area-inset-left))}
@@ -114,7 +117,7 @@ kbd,#plantCompare span{color:#c4d4d5}
   #tools{width:34px}
   #photos{gap:5px}
   #frame button{width:37px;height:37px;border-radius:9px}
-  #film{gap:3px}#film img{width:10.4vw}
+  #film{gap:3px}#film img{width:52px}
   #photoInfo{padding-inline:12px}
   .caption b{font-size:17px}.caption small{font-size:11px}
   #explore{padding-inline:11px}

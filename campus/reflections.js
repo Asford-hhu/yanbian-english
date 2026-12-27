@@ -1,7 +1,8 @@
 import * as T from './three.module.js'
 
-// 仅在近处能看到池面时渲染倒影。相机静止时复用上次的结果，由水面法线更新波纹。
+// 高画质在近处复用同一张倒影贴图。水面有波纹，门厅的抛光地砖保持静止。
 const ponds=[
+  {bounds:new T.Box3(new T.Vector3(41,-199,.99),new T.Vector3(59.3,-161,1.02)),level:.994,hall:true},
   {bounds:new T.Box3(new T.Vector3(-148.32,-29.45,.13),new T.Vector3(-111.68,-14.55,.14)),level:.134},
   {bounds:new T.Box3(new T.Vector3(-80.65,-26.71,.5),new T.Vector3(-66.91,-19.42,.51)),level:.502}
 ]
@@ -15,12 +16,15 @@ export function waterView(renderer,scene,cam,u,weather){
     visible=false
     cam.updateMatrixWorld()
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-    const pool=ponds.find(({bounds})=>bounds.distanceToPoint(cam.position)<39&&frustum.intersectsBox(bounds))
+    const pool=ponds.find(({bounds,hall})=>{
+      if(hall && (cam.position.z>5.51||cam.position.x+cam.position.y< -140.75||bounds.distanceToPoint(cam.position)>4.6))return false
+      return bounds.distanceToPoint(cam.position)<39&&frustum.intersectsBox(bounds)
+    })
     if(!pool||cam.position.z<pool.level+.09){
       u.reflectionZ.value=-30
       return
     }
-    visible=high&&pool.bounds.distanceToPoint(cam.position)<20
+    visible=!pool.hall&&high&&pool.bounds.distanceToPoint(cam.position)<20
     if(!high||renderer.localClippingEnabled){u.reflectionZ.value=-30;return}
     if(!reset&&t-stamp<110&&Math.abs(u.reflectionZ.value-pool.level)<.01)return
     stamp=t
