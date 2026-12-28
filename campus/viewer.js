@@ -1,9 +1,11 @@
+import {weatherLayer,weatherInputs} from './weather.js?rev=48ad56d15b'
 import {visibility} from './visibility.js?rev=v06-dot-controls-1228a'
 import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
 import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
-import {canopy} from './canopy.js?rev=v06-dot-controls-1228a'
-import {waterView} from './reflections.js?rev=v061-j05'
-import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=v061-j07'
+import {canopy} from './canopy.js?rev=ba853f04ca'
+import {waterView,reflectionInputs} from './reflections.js?rev=206980e68c'
+import {cascadeGeometry,makeFilm,springMist} from './cascade.js?rev=992400fd7d'
+import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=791729962d'
 import * as T from './three.module.js'
 import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6a4e2411'
 import {world} from './walk.js?rev=7f76e64d'
@@ -97,18 +99,18 @@ async function start(){
  const uniforms={
    paverField:{value:paverMaps[0]},paverBand:{value:paverMaps[1]},paverHall:{value:paverMaps[2]},paverNeck:{value:paverMaps[3]},
    atlas:{value:atlas},contact:{value:contact},lightField:{value:groundLight(data)},
-   reflectionVP:{value:new T.Matrix4()},reflectionTex:{value:null},reflectionZ:{value:-30},
+   ...reflectionInputs(),...weatherInputs(),
    cloudMap:{value:null},cloudTint:{value:new T.Color()},azimuth:{value:0},sunDir:{value:direction},
    night,snow,rain,clockT:{value:0},skyMode:{value:0}
  }
- const {main:material,glass}=surfaces(uniforms)
+ const {main:material,glass,waterside,foliage}=surfaces(uniforms)
  const palette=paletteOf(data)
+ const plantPalette=palette.map(p=>p[6]===0&&[-1,6,12].includes(p[3]))
  const pavingId=Object.keys(data.palette).indexOf('广场 · 灰褐砖')
  const paneId=Object.keys(data.palette).indexOf('glass')
  const oldHills=new Set(['ridge0','ridge1','ridge2'].map(k=>Object.keys(data.palette).indexOf(k)))
- const FLOW_GLSL="\n  float foam=step(38.5,flowTag.w);\n  vec3 nn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));\n  float fresnel=pow(1.-abs(dot(normalize(vViewPosition),nn)),2.);\n  float longitudinal=flowP.z-.59*abs(flowP.y);\n  vec2 wetQ=vec2(flowP.x*101.,(longitudinal+springFlowTime*.69)*11.);\n  float grain=flowNoise(wetQ+vec2(.42*flowNoise(wetQ*.35),0.));\n  float fine=flowNoise(wetQ*vec2(2.43,1.6)+vec2(5.31,12.17));\n  float streak=smoothstep(.48,.79,.68*grain+.32*fine);\n  float breakup=flowNoise(vec2(flowP.x*43.,(longitudinal+springFlowTime*.51)*27.));\n  vec3 wet=mix(vec3(.12,.19,.20),vec3(.73,.87,.87),clamp(.24+.47*streak+.29*fresnel,0.,1.));\n  float foamPulse=flowNoise(vec2(flowP.x*43.+springFlowTime*.8,flowP.y*67.-springFlowTime*3.2));\n  float foamGrain=clamp(.53+.23*sin(flowP.x*349.+sin(flowP.y*160.))+.18*sin(flowP.y*291.+sin(flowP.x*174.))+.19*(foamPulse-.5),.10,.95);\n  vec3 froth=mix(vec3(.37,.56,.57),vec3(.86,.96,.95),smoothstep(.15,.84,foamGrain));\n  diffuseColor.rgb=mix(wet,froth,foam);\n  diffuseColor.a=mix(clamp(.19+.34*streak+.24*fresnel+.12*breakup,.14,.79)*mix(.08,1.,edgeAlpha),clamp(.40+.45*foamGrain,.40,.88),foam);\n \n  float st=round(flowTag.w);\n  if(st==39.){\n   float r=motionParam.x;\n   float ring=1.-smoothstep(.10,.30,abs(fract(r*2.7-springFlowTime*1.35)-.43));\n   float fade=1.-smoothstep(.29,1.0,r);\n   float speck=flowNoise(vec2(motionParam.y*23.+springFlowTime*.62,r*20.-springFlowTime*2.1));\n   diffuseColor.rgb=mix(vec3(.41,.66,.66),vec3(.88,.97,.95),ring*.52+speck*.48);\n   diffuseColor.a=clamp((.12+.59*ring)*fade*(.45+.55*speck),0.,.75);\n  }else if(st==40.){\n   float r=motionParam.x;\n   float phase=fract(r*3.1-springFlowTime*.88+.08*sin(motionParam.y*31.4));\n   float ripple=1.-smoothstep(.035,.13,abs(phase-.43));\n   float decay=(1.-smoothstep(.42,1.,r))*smoothstep(.02,.14,r);\n   float breakup=.55+.45*flowNoise(vec2(motionParam.y*14.,r*13.-springFlowTime*.37));\n   diffuseColor.rgb=mix(vec3(.18,.34,.35),vec3(.68,.87,.88),ripple*.88);\n   diffuseColor.a=(.015+.25*ripple)*decay*breakup;\n  }else if(st==41.){\n   float age=fract(springFlowTime*1.55+motionParam.y);\n   float pulse=1.-smoothstep(.045,.145,abs(motionParam.x-age));\n   float life=max(0.,sin(3.14159265*age));\n   diffuseColor.rgb=vec3(.71,.89,.90);\n   diffuseColor.a=.89*pulse*sqrt(life);\n  }\n  if(st>=39.&&diffuseColor.a<.009)discard;\n ";
-
- const springFlowClock={value:0};
+ const stoneIds=new Set(Object.keys(data.palette).flatMap((k,i)=>k.startsWith('spring_rock')||k==='boulder'?[i]:[]))
+ const springFlowClock=uniforms.clockT
  const springFlowBounds=[];
  const springFlowView=new T.Matrix4(),springFlowFrustum=new T.Frustum();
  // Only the existing transparent water-film mesh's true visual bounds can request an idle redraw.
@@ -124,12 +126,7 @@ async function start(){
    return sphere.radius*focal/Math.max(.001,cam.position.distanceTo(sphere.center))>15;
   });
  }
- const springFlowMaterial=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.78,depthWrite:false,roughness:.21,metalness:.015,forceSinglePass:true});
- springFlowMaterial.onBeforeCompile=shader=>{
-  shader.uniforms.springFlowTime=springFlowClock;
-  shader.vertexShader='attribute vec4 info; attribute float flowEdge; attribute vec2 flowMotion; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;motionParam=flowMotion;')
-  shader.fragmentShader='uniform float springFlowTime; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.32; if(round(flowTag.w)==40.||round(flowTag.w)==41.) roughnessFactor=.17;')
- };
+ const springFlowMaterial=makeFilm(uniforms)
  const space=visibility(),doorLeaves=[]
  let opening=0
  const matrix=new T.Matrix4()
@@ -159,12 +156,15 @@ async function start(){
   }
   // 窗玻璃分开渲染，不参与阴影深度；保留原模型的喷泉水膜。
   const flowIndices=[],panes=[]
-  let end=0
+  let end=0,hasWater=false,onlyPlants=true,hasLeaves=false
   for(let i=0;i<len;i+=3){
     const id=ids[index[i]],style=palette[id][6]
+    if(style===35||style===9)hasWater=true
     if(style>=38&&style<=41){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
     if(style===1||isTowerGlass){panes.push(index[i],index[i+1],index[i+2]);continue}
     if(style===11||id===pavingId||(name==='GREEN|庭园'&&oldHills.has(id)))continue
+    if(style===7)hasLeaves=true
+    else if(!plantPalette[id])onlyPlants=false
     index[end++]=index[i];index[end++]=index[i+1];index[end++]=index[i+2]
   }
   geo.setIndex(new T.BufferAttribute(index.subarray(0,end),1))
@@ -181,7 +181,7 @@ async function start(){
     }
     return obj
   }
-  const mesh=assemble(geo,material)
+  const mesh=assemble(geo,hasWater?waterside:onlyPlants&&hasLeaves?foliage:material)
   mesh.name=name
   let pane=null
   if(end){
@@ -204,64 +204,15 @@ async function start(){
     doorLeaves.push([mesh,instances[0],name.endsWith('北扇')?1:-1])
   }else if(end||pane)space.add(mesh,pane,instances)
   if(flowIndices.length){
-   const flowGeo=new T.BufferGeometry();
-   for(const key of ['position','color','info'])flowGeo.setAttribute(key,geo.getAttribute(key));
-   flowGeo.setIndex(new T.BufferAttribute(new Uint32Array(flowIndices),1));
-   // Local film boundary alpha, derived entirely from its own triangle topology.
-   const edgeAlpha=new Float32Array(count).fill(1),edgeMap=new Map(),adj=new Map();
-   for(let i=0;i<flowIndices.length;i+=3){
-    const a=flowIndices[i],b=flowIndices[i+1],c=flowIndices[i+2];
-    if(palette[ids[a]][6]!==38)continue;
-    for(const [v,w] of [[a,b],[b,c],[c,a]]){
-     const key=Math.min(v,w)+':'+Math.max(v,w);
-     edgeMap.set(key,(edgeMap.get(key)||0)+1);
-     if(!adj.has(v))adj.set(v,new Set());if(!adj.has(w))adj.set(w,new Set());
-     adj.get(v).add(w);adj.get(w).add(v);
-    }
-   }
-   const boundary=new Set();
-   for(const [key,n] of edgeMap)if(n===1){for(const id of key.split(':'))boundary.add(+id)}
-   for(const v of boundary)edgeAlpha[v]=0;
-   for(const v of boundary)for(const w of adj.get(v)||[])if(edgeAlpha[w]>0)edgeAlpha[w]=.63;
-   flowGeo.setAttribute('flowEdge',new T.BufferAttribute(edgeAlpha,1));
-   // Per-component parameterisation from only the generated decorative water vertices.
-   // Local ellipse UV/radius for froth and ripples, ordered five vertices per spray ribbon row.
-   const motion=new Float32Array(count*2),motionAdj=new Map(),motionStyle=new Map();
-   for(let i=0;i<flowIndices.length;i+=3){
-    const a=flowIndices[i],b=flowIndices[i+1],c=flowIndices[i+2],style=palette[ids[a]][6];
-    if(style<39)continue;
-    for(const [v,w] of [[a,b],[b,c],[c,a]]){
-     if(!motionAdj.has(v))motionAdj.set(v,new Set());if(!motionAdj.has(w))motionAdj.set(w,new Set());
-     motionAdj.get(v).add(w);motionAdj.get(w).add(v);motionStyle.set(v,style);motionStyle.set(w,style);
-    }
-   }
-   const motionSeen=new Set();let dropNo=0;
-   for(const first of motionAdj.keys()){
-    if(motionSeen.has(first))continue;
-    const q=[first],component=[];motionSeen.add(first);
-    while(q.length){const v=q.pop();component.push(v);for(const w of motionAdj.get(v)||[])if(!motionSeen.has(w)){motionSeen.add(w);q.push(w)}}
-    component.sort((a,b)=>a-b);
-    const st=motionStyle.get(first),pos=geo.getAttribute('position');
-    if(st===41){
-     const rows=component.length/5,phase=(++dropNo*.61803398875)%1;
-     for(let i=0;i<component.length;i++){const v=component[i];motion[v*2]=Math.floor(i/5)/Math.max(1,rows-1);motion[v*2+1]=phase}
-    }else{
-     let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
-     for(const v of component){const x=pos.getX(v),y=pos.getY(v);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
-     for(const v of component){const x=(pos.getX(v)-(x0+x1)*.5)/Math.max(.0001,(x1-x0)*.5),y=(pos.getY(v)-(y0+y1)*.5)/Math.max(.0001,(y1-y0)*.5);motion[v*2]=Math.sqrt(x*x+y*y);motion[v*2+1]=Math.atan2(y,x)/6.2831853+.5}
-    }
-   }
-   flowGeo.setAttribute('flowMotion',new T.BufferAttribute(motion,2));
-   flowGeo.computeVertexNormals();
+   const rocks=new Set()
+   for(let i=0;i<count;i++)if(stoneIds.has(ids[i])){rocks.add(i);tags[i*4+3]=65}
+   const flowGeo=cascadeGeometry(geo,flowIndices,matrix.fromArray(instances[0]),rocks,uniforms)
+   springMist(scene,uniforms)
    const flowMesh=single?new T.Mesh(flowGeo,springFlowMaterial):new T.InstancedMesh(flowGeo,springFlowMaterial,instances.length);
    flowMesh.name=name+' · water-film';flowMesh.castShadow=false;flowMesh.receiveShadow=true;
    if(single){flowMesh.matrixAutoUpdate=false;flowMesh.matrix.fromArray(instances[0])}
    else{instances.forEach((m,i)=>flowMesh.setMatrixAt(i,matrix.fromArray(m)));flowMesh.computeBoundingSphere()}
-   // This bounding sphere comes from only vertices referenced by the water film/froth index pass.
-   const flowBox=new T.Box3(),flowPoint=new T.Vector3(),flowPos=flowGeo.getAttribute('position');
-   for(const id of new Set(flowIndices))flowBox.expandByPoint(flowPoint.fromBufferAttribute(flowPos,id));
-   const flowSphere=flowBox.getBoundingSphere(new T.Sphere());
-   for(const instance of instances)springFlowBounds.push(flowSphere.clone().applyMatrix4(new T.Matrix4().fromArray(instance)));
+   for(const instance of instances)springFlowBounds.push(flowGeo.boundingSphere.clone().applyMatrix4(matrix.fromArray(instance)))
    scene.add(flowMesh);
   }
  }
@@ -273,10 +224,7 @@ async function start(){
   t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;return t
  })
  scene.add(dome)
- const drops=new Float32Array(1600*3)
- for(let i=0;i<drops.length;i++)drops[i]=Math.random()*32-16
- const weather=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(drops,3)),new T.PointsMaterial({size:.052,transparent:true,opacity:.56}))
- scene.add(weather)
+ const weather=weatherLayer(scene,renderer,uniforms)
  let dirty=true,fly=true,yaw=0,pitch=0,foot=0,eye=1.62,jumpH=0,jumpV=0,jumpBase=0,place='',poi,hidden=false
  const rig=chestRig(),pose=rig.pose
  const lens=$('lens'),touch=new Map()
@@ -296,15 +244,15 @@ async function start(){
    [-.24,-.59,1.43],[.16,.43,1.34],[-.66,-.84,1.1],[-.37,-.74,1.3],[-.70,-.82,1.43],[-.70,-.82,1.43],[-.87,.32,1.64],...Array(4).fill([-.66,-.84,1.1])]
  function light(){
   const i=$('sky').selectedIndex
-  night.value=[0,.44,1,.088,0][i]
+  night.value=[0,.44,1,.127,.031][i]
   snow.value=+(i===4);rain.value=+(i===3)
   uniforms.cloudMap.value=skies[[0,0,0,1,1][i]]
   uniforms.skyMode.value=i
   uniforms.azimuth.value=[.34,.33,.39,.17,.17][i]
-  uniforms.cloudTint.value.set([0xf2f6ff,0xfdbbd3,0x6987bb,0xb5bfcd,0xeaf1fa][i]).multiplyScalar([1.19,.72,.73,.9,1.06][i])
+  uniforms.cloudTint.value.set([0xf2f6ff,0xfdbbd3,0x6987bb,0xa3b0c0,0xe3ebf6][i]).multiplyScalar([1.19,.72,.73,.9,1.06][i])
   sun.color.set([0xfff0d9,0xffac6e,0xb3ceff,0xd7ebff,0xe0edff][i])
-  sun.intensity=[3.28,1.33,.30,.65,1.02][i]
-  hemi.intensity=[1.47,1.01,.49,1.69,1.98][i]
+  sun.intensity=[3.28,1.33,.30,.41,.83][i]
+  hemi.intensity=[1.47,1.01,.49,1.63,1.86][i]
   hemi.color.set([0xe5efff,0xc8d2ff,0x91a8e7,0xdfeaf7,0xe5f3ff][i])
   hemi.groundColor.set([0xc9b9a6,0xa38177,0x756d7c,0xb1b0ae,0xd7dee6][i])
   const photo=photoIndex.get(preset)??(preset>=data.photoEnd?9:-1)
@@ -315,8 +263,8 @@ async function start(){
   }
   direction.fromArray(set||[[.49,-.7,1.14],[-1,-.055,.17],[-1,-.34,.23],[-.6,-.3,1],[.4,-.7,.8]][i]).normalize()
   scene.fog.color.set([0xc2d1da,0x908198,0x1c304e,0x9cafbb,0xe1ebf4][i])
-  scene.fog.density=[.00148,.0021,.0037,.0051,.0046][i]
-  weather.visible=i>2;weather.material.size=i===4?.075:.034
+  scene.fog.density=[.00148,.0021,.0037,.0077,.0081][i]
+  weather.setMode(i)
   last.x=Infinity;dirty=true;resetMirror=true
  }
  function prepare(view,mirror=false){
@@ -338,11 +286,11 @@ async function start(){
   last.copy(pos)
  }
  const section=new T.Plane(new V(0,0,-1),3.23)
- const leaves=await canopy(scene,loader,data,section)
+ const leaves=await canopy(scene,loader,data,section,uniforms)
  function cut(enabled){
   const changed=renderer.localClippingEnabled!==enabled
   renderer.localClippingEnabled=enabled
-  for(const mat of [material,glass,springFlowMaterial]){
+  for(const mat of [material,glass,waterside,foliage,springFlowMaterial]){
    mat.clippingPlanes=enabled?[section]:null
    mat.clipShadows=enabled;if(changed)mat.needsUpdate=true
   }
@@ -663,14 +611,20 @@ async function start(){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)}
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.k)
  }
- // 只在开始移动、连续慢帧或停手时调整绘图缓冲区。CSS 视口和镜头比例不变。
+ // 保留 V06 的静止/运动像素预算。手势开始时仅改变绘制区，不销毁多重采样缓冲区。
  let slow=0,cap=1500
+ canvas.style.transformOrigin='left bottom'
  function pixelBudget(){
-  const limit=travelling?(high?cap:960):(high?2140:1230)
-  const ratio=Math.min(high?1.7:1.1,devicePixelRatio,limit/Math.max(innerWidth,innerHeight))
-  if(canvas.width!==Math.floor(innerWidth*ratio)||canvas.height!==Math.floor(innerHeight*ratio)){
-    renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
-  }
+   const side=Math.max(1,innerWidth,innerHeight)
+   const full=Math.min(devicePixelRatio,high?1.7:1.1,(high?2140:1230)/side)
+   const ratio=travelling?Math.min(full,(high?cap:960)/side):full
+   const width=Math.max(1,Math.floor(innerWidth*full)),height=Math.max(1,Math.floor(innerHeight*full))
+   if(canvas.width!==width||canvas.height!==height)renderer.setDrawingBufferSize(width,height,1)
+   const w=Math.max(1,Math.floor(innerWidth*ratio)),h=Math.max(1,Math.floor(innerHeight*ratio))
+   renderer.setViewport(0,0,w,h)
+   canvas.style.transform=w===width&&h===height?'none':'scale('+width/w+','+height/h+')'
+   uniforms.mirrorPixel.value.set(2/w,2/h)
+   uniforms.sprayPixels.value=uniforms.weatherPixels.value=h*.5
  }
  function resize(){
   canvas.style.width=innerWidth+'px'
@@ -693,10 +647,22 @@ async function start(){
  jump(data.spot[initial]?initial:0)
  let prev=performance.now()
  const springFlowEpoch=prev;let springFlowLast=-Infinity;
+ // 停步动画播放多帧后，部分驱动第一次重写静态化的实例缓冲区会阻塞。
+ // 分三批各保留一个浮点值的动态区，矩阵与已算好的植被筛选结果原样复用。
+ const batches=scene.children.filter(m=>m.isInstancedMesh&&!m.instanceColor&&m.material!==glass)
+ let batchFrame=0
  function springFlowDraw(t){
   springFlowClock.value=Math.max(0,(t-springFlowEpoch)*.001);
   springFlowLast=t;
-  uniforms.clockT.value=springFlowClock.value
+  if(!travelling){
+    for(let i=batchFrame++%3;i<batches.length;i+=3){
+      const m=batches[i],a=m.instanceMatrix
+      if(m.visible&&m.count&&!a.updateRanges.length){
+        a.addUpdateRange(0,1)
+        a.needsUpdate=true
+      }
+    }
+  }
   renderer.render(scene,cam);
  }
  const down=code=>+keys.has(code)
@@ -783,16 +749,13 @@ async function start(){
     dirty=true
     if(opening===target)resetMirror=true
   }
-  if(weather.visible){
-   for(let i=2;i<drops.length;i+=3){drops[i]-=dt*(snow.value?1.5:12);if(drops[i]<-16)drops[i]+=32}
-   weather.geometry.attributes.position.needsUpdate=true;weather.position.copy(pos);dirty=true
-  }
+  const wetAnimation=weather.tick(Math.min(.25,elapsed),high)
+  if(weather.refreshSurface)dirty=resetMirror=true
   if(!dirty){
-   // Capped at 24 fps and only if the existing water is on-screen and large enough to matter.
-   // Idle animation does not re-run route, camera, plan, collision, UI or refresh logic.
-    if(t-springFlowLast>=1000/(high?24:14)&&(poolView.moving||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
+    const due=t-springFlowLast>=1000/(high?60:32)-1.5
+    if(due&&(wetAnimation||poolView.moving||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
     return
-   }
+  }
   const near=pos.z>37?.92:pos.z>9?.31:fly?.115:.075
   if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
   const facing=yaw+pose.yaw,rise=pitch+pose.pitch
@@ -802,7 +765,8 @@ async function start(){
   if(pose.roll)cam.rotateZ(pose.roll)
   dome.position.copy(cam.position)
   if(last.distanceTo(pos)>(pos.z>40?23:12))refresh()
-  poolView.update(t,high,resetMirror,travelling,prepare)
+  weather.capture(prepare,high)
+  poolView.update(t,high,resetMirror,travelling,prepare,foot)
   resetMirror=false
   prepare(cam)
   poi=data.portal.find(([x,y,z])=>Math.hypot(pos.x-x,pos.y-y,pos.z-z-1.62)<2.3)

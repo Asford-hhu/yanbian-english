@@ -1,4 +1,6 @@
+import {coverCode,rainWaves,weatherFinish,wetLight} from './weather.js?rev=48ad56d15b'
 import * as T from './three.module.js'
+import {mirrorCode,waterLight} from './reflections.js?rev=206980e68c'
 
 const tones={
   brick:'b45142',oldred:'a4463a',tile:'af4c3d',cherry:'b45246',cinnabar:'b1513e',coral:'ba5c4e',
@@ -76,6 +78,9 @@ uniform sampler2D paverField,paverBand,paverHall,paverNeck,contact,lightField,re
 uniform highp sampler2DArray atlas;
 uniform float night,snow,rain,clockT,reflectionZ;
 uniform mat4 reflectionVP;
+${mirrorCode}
+${coverCode}
+${rainWaves}
 float fleck(vec2 p){
   vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
   v+=dot(v,v.yzx+33.33);
@@ -133,6 +138,7 @@ if(style>=30. && style<=32.){
     diffuseColor.rgb*=.71+.67*patchTone;
   }
 }
+#ifndef QY_FOLIAGE
    if(style==33.){float fade=1.-smoothstep(-85.285281041,-84.384461598,dot(gridPos.xy,vec2(0.998755528,-0.049873792)));vec3 finish=vec3(0.219526200,0.201556254,0.162029376)*texture2D(paverNeck,gridPos.xy/2.15).r*1.9;diffuseColor.rgb=mix(diffuseColor.rgb,finish,fade);}
 // 11 号面已在网格解包时剔除，让显卡尽早跳过被遮挡的像素。
    if(style==15. && n.z>.9){
@@ -344,11 +350,25 @@ if(campusPoint.x>=34. && campusPoint.x<64. && campusPoint.y< -134.8){
     totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.963,.86)*(.12+.29*lamps*smoothstep(1.54,4.7,story));
   }
 }
+#ifdef QY_OPEN_WATER
+if(style==65.){
+  float proximity=2.;
+  for(int j=0;j<4;j++){
+    vec2 d=campusPoint.xy-springHits[j].xy;
+    proximity=min(proximity,abs(d.x)+.64*max(0.,abs(d.y)-.24-(campusPoint.z-.5)*.93));
+  }
+  float damp=1.-smoothstep(.105,.385,proximity+.064*wearField(campusPoint.xy*13.));
+  diffuseColor.rgb*=1.-.34*damp;
+  moisture=.43*damp;
+}
+#endif
+#endif
 if(style==7.){
   float varied=.91+.09*sin(2.9*campusPoint.z+campusPoint.x*3.)+.055*sin(4.*campusPoint.y+campusPoint.x*2.3);
   diffuseColor.rgb*=varied;
   totalEmissiveRadiance+=diffuseColor.rgb*(1.-night)*(.096+.29*max(0.,-dot(front,sunDir)));
 }
+#ifndef QY_FOLIAGE
 if(style==4.||style==5.||style==10.) totalEmissiveRadiance+=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));
 if(style==2. || style==6.){
   vec3 room=floor(campusPoint/vec3(4.43,4.27,4.12));
@@ -362,11 +382,20 @@ if(style==1.&&campusPoint.z>4.4&&campusPoint.z<21.){
   vec3 tint=mix(vec3(.95,.651,.316),vec3(.61,.78,.98),step(.82,roomCode));
   totalEmissiveRadiance+=lit*tint*night*.75;
 }
-if(rain>0. && n.z>.55 && (style==13. || tex==3. || tex==5. || style==32. || style==46. || style==47. || style==48.)){
-  moisture=rain*(.61+.39*smoothstep(.28,.53,texture(atlas,vec3(uv*.19,11.)).r));
-  diffuseColor.rgb*=1.-moisture*.28;
+#endif
+#ifdef QY_FOLIAGE
+float puddle=0.,powder=0.;
+if((wetness>0.||snowDepth>0.)&&(style==7.||tex==12.)){
+  float reach=exposed(campusPoint);
+  float tuft=textureLod(atlas,vec3(campusPoint.xy*.46,12.),1.4).r;
+  float facingLeaf=smoothstep(.08,.94,front.z+.32*tuft);
+  powder=reach*snowDepth*(.09+.67*facingLeaf)*(.7+.49*tuft);
+  moisture=reach*wetness*(.26+.27*facingLeaf)*(1.-powder);
+  diffuseColor.rgb=mix(diffuseColor.rgb*(1.-moisture*.42),vec3(.65,.76,.83),powder);
 }
-if(snow>0. && (style==7.||style==14.||tex==4.||tex==5.||tex==12.))diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.85,.91,.98),snow*n.z);
+#else
+${weatherFinish}
+#endif
 if(campusPoint.z<4.8){
   vec2 fieldUV=(campusPoint.xy+vec2(256.,256.))/512.;
   vec3 field=texture2D(lightField,fieldUV).rgb;
@@ -393,26 +422,11 @@ reflectedLight.indirectSpecular*=.21+.79*ao;
 reflectedLight.directDiffuse*=(.86+.14*ao)*roomShade;
 `
 const glints=`
-if(style==35. || style==9.){
-  vec2 p=campusPoint.xy;
-  float veil=1.-smoothstep(.09,.36,length(fwidth(p)));
-  float wave=sin(p.x*5.7+p.y*1.7+clockT*.72);
-  vec2 ripple=vec2(sin(p.y*15.+wave+clockT*.91),cos(p.x*11.4+wave+clockT*.79));
-  ripple+=.38*vec2(sin(p.x*29.+p.y*33.-clockT*1.1),cos(p.y*34.+p.x*15.+clockT*.92));
-  ripple*=veil*(1.+.5*rain);
-  vec3 ray=reflect(-viewRay,normalize(vec3(.018*ripple,1.)));
-  vec3 mirror=outside(ray);
-  if(abs(reflectionZ-campusPoint.z)<.017){
-    vec4 point=reflectionVP*vec4(campusPoint,1.);
-    vec2 st=point.xy/point.w*.5+.5;
-    st+=ripple*vec2(.0023,.0041);
-    float insideQ=smoothstep(.0,.041,min(min(st.x,st.y),min(1.-st.x,1.-st.y)));
-    mirror=mix(mirror,texture2D(reflectionTex,st).rgb,insideQ);
-  }
-  float fresnel=pow(clamp(1.-abs(viewRay.z)+ripple.y*.025,0.,1.),4.);
-  float sparkle=pow(max(dot(ray,sunDir),0.),350.)*(1.-night);
-  outgoingLight=mix(outgoingLight*(.94+.044*ripple.x),mirror,.108+fresnel*.71)+sparkle*vec3(1.15,.98,.8);
-}else if(style==2. || style==6. || style==1. || style==3. || moisture>.0){
+#ifndef QY_FOLIAGE
+#ifdef QY_OPEN_WATER
+${waterLight}else
+#endif
+if(style==2. || style==6. || style==1. || style==3. || moisture>.0){
   vec3 wnormal=inverseTransformDirection(normal,viewMatrix);
   vec3 ray=reflect(-viewRay,wnormal);
   float fresnel=pow(1.-min(1.,abs(dot(viewRay,wnormal))),3.5);
@@ -427,19 +441,14 @@ if(style==35. || style==9.){
     }
   }else if(style==3.){
     outgoingLight+=sky*diffuseColor.rgb*(.32+.2*fresnel)*finish.b;
-  }else outgoingLight=mix(outgoingLight,sky,.18*moisture*(.17+fresnel));
+  }else outgoingLight=mix(outgoingLight,sky,.226*moisture*(.17+fresnel));
 }
 
+${wetLight}
 if((style==49.||style==50.) && n.z>.965 && abs(campusPoint.z-reflectionZ)<.016 && (abs(reflectionZ-.994)<.004||abs(reflectionZ-.17)<.004)){
-  vec4 h=reflectionVP*vec4(campusPoint,1.);
-  vec2 st=h.xy/h.w*.5+.5;
-  float inBounds=smoothstep(.0,.086,min(min(st.x,st.y),min(1.-st.x,1.-st.y)));
-  vec2 q=vec2(.00154,.00208);
-  vec3 reflected=.38*texture2D(reflectionTex,st).rgb+.155*(
-    texture2D(reflectionTex,st+q).rgb+texture2D(reflectionTex,st-q).rgb+
-    texture2D(reflectionTex,st+vec2(q.x,-q.y)).rgb+texture2D(reflectionTex,st+vec2(-q.x,q.y)).rgb);
   float f=pow(1.-abs(viewRay.z),3.);
-  outgoingLight=mix(outgoingLight,reflected,(style==50.?.225+.48*f:.125+.46*f)*inBounds);
+  vec3 reflected=sceneMirror(campusPoint,vec2(0.),outgoingLight,.00208);
+  outgoingLight=mix(outgoingLight,reflected,style==50.?.225+.48*f:.125+.46*f);
 }
 if(style>=43.&&style<=45.){
   float layer=style-43.;
@@ -448,15 +457,20 @@ if(style>=43.&&style<=45.){
   vec3 slope=mix(vec3(.078,.122,.074),vec3(.281,.345,.395),layer*.5);
   if(skyMode==1.)slope=mix(vec3(.014,.029,.034),vec3(.108,.097,.17),layer*.5);
   if(skyMode==2.)slope=mix(vec3(.007,.014,.018),vec3(.032,.055,.091),layer*.5);
-  outgoingLight=slope*(.85+.265*forest+.068*front.z);
+  outgoingLight=mix(slope*(.85+.265*forest+.068*front.z),vec3(.49,.58,.64),.52*snowDepth*smoothstep(.17,.94,front.z));
 }
+#endif
 #include <opaque_fragment>
 `
 
 export function surfaces(u){
   const main=new T.MeshStandardMaterial({flatShading:true,side:T.DoubleSide,vertexColors:true,roughness:.86})
   const glass=new T.MeshStandardMaterial({flatShading:true,side:T.DoubleSide,vertexColors:true,transparent:true,depthWrite:false,opacity:.29,forceSinglePass:true})
-  for(const mat of [main,glass]){
+  const foliage=main.clone()
+  foliage.defines={...main.defines,QY_FOLIAGE:1}
+  const waterside=main.clone()
+  waterside.defines={...main.defines,QY_OPEN_WATER:1}
+  for(const mat of [main,glass,waterside,foliage]){
     mat.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,u)
       shader.vertexShader='attribute vec4 info; attribute vec3 surfaceData;\n'+varying+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -477,15 +491,17 @@ export function surfaces(u){
           if(style==49.||style==50.)roughnessFactor=clamp(.114+.023*(grain-1.),.08,.185);
           if(tex==1.)roughnessFactor=.55+.085*(grain-1.);
           if(style==35.||style==9.)roughnessFactor=.13;
-          roughnessFactor=mix(roughnessFactor,.14,moisture);`)
+          roughnessFactor=mix(roughnessFactor,.18,moisture);
+          roughnessFactor=mix(roughnessFactor,.079,puddle);
+          roughnessFactor=mix(roughnessFactor,.93,powder);`)
         .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=finish.b;')
-        .replace('#include <normal_fragment_maps>',bump)
+        .replace('#include <normal_fragment_maps>',mat===foliage?'#include <normal_fragment_maps>':bump)
         .replace('#include <aomap_fragment>',finishLight)
         .replace('#include <opaque_fragment>',glints)
         .replace('#include <fog_fragment>','if(style<43. || style>45. || skyMode>2.){\n#include <fog_fragment>\n}')
     }
   }
-  return {main,glass}
+  return {main,glass,waterside,foliage}
 }
 
 // 由既有灯位与树根在地面投影接触阴影和夜间暖色光斑，避免遍历上千盏动态光。

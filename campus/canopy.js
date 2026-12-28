@@ -1,7 +1,7 @@
 import * as T from './three.module.js'
 
 // 远景使用母版枝叶的三张透明渲染。树干、近处枝条和草叶保留几何体。
-export async function canopy(scene,loader,data,section){
+export async function canopy(scene,loader,data,section,u){
   const textures=await Promise.all([0,1,2].map(i=>loader.loadAsync('leaves'+i+'.png')))
   let seed=91245
   const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
@@ -49,6 +49,24 @@ export async function canopy(scene,loader,data,section){
     map.colorSpace=T.SRGBColorSpace
     map.anisotropy=2
     const mat=new T.MeshBasicMaterial({map,alphaTest:.36,depthWrite:true,side:T.DoubleSide,alphaToCoverage:true})
+    // 沿叶簇的受光边缘托雪，透空区域仍由原始叶片的透明度裁切。
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.snowDepth=u.snowDepth
+      shader.uniforms.wetness=u.wetness
+      // 俯视时按叶片本身的明暗托雪，减弱交叉叶片的竖向分界。
+      shader.vertexShader='varying float overhead;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        overhead=smoothstep(.36,.82,normalize(cameraPosition-instanceMatrix[3].xyz).z);
+      `)
+      shader.fragmentShader='varying float overhead; uniform float snowDepth,wetness;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        float leafLuma=dot(diffuseColor.rgb,vec3(.23,.67,.10));
+        float cap=smoothstep(.29,.82,vMapUv.y+.30*leafLuma);
+        cap=mix(cap,.24+.69*smoothstep(.045,.43,leafLuma),overhead);
+        float snowLine=smoothstep(.05,.30,leafLuma+.065*cap);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wetness*.19),vec3(.53,.64,.73),snowDepth*cap*(.28+.65*snowLine));
+      `)
+    }
     const mesh=new T.InstancedMesh(plane,mat,items.length)
     mesh.name='校荫 · '+i
     mesh.frustumCulled=false
