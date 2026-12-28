@@ -21,6 +21,9 @@ function limits(name){
 
 export function visibility(){
   const batches=[],buildings=[]
+  // 主画面和反射各用一份邻域。每次只缓存可能入选的物体，最终距离和视锥仍逐帧判断。
+  const cache=[{},{}],step=2.5
+  const region=n=>({items:new Int32Array(n),size:0})
   const frustum=new T.Frustum(),pv=new T.Matrix4(),matrix=new T.Matrix4(),ball=new T.Sphere()
   function add(body,pane,poses){
     const geo=body.geometry
@@ -30,9 +33,11 @@ export function visibility(){
       return
     }
     const bounds=new Float32Array(poses.length*4)
+    const origins=new Float64Array(poses.length*3)
     if(!geo.boundingSphere)geo.computeBoundingSphere()
     for(let i=0;i<poses.length;i++){
       ball.copy(geo.boundingSphere).applyMatrix4(matrix.fromArray(poses[i]))
+      for(let k=0;k<3;k++)origins[i*3+k]=poses[i][12+k]
       ball.center.toArray(bounds,i*4)
       bounds[4*i+3]=ball.radius+.12
     }
@@ -41,7 +46,8 @@ export function visibility(){
     if(pane)pane.frustumCulled=false
     const [near,transition,reach]=limits(body.name)
     const ids=new Int32Array(poses.length).fill(-1)
-    batches.push({body,pane,poses,bounds,ids,near,transition,reach,
+    const regions=[region(poses.length),region(poses.length)]
+    batches.push({body,pane,poses,bounds,ids,near,transition,reach,origins,regions,
       tree:body.name.startsWith('VEG|tree|'),seats:body.name.includes('绿面黄凳')})
   }
 
@@ -52,20 +58,36 @@ export function visibility(){
     const scale=mirror?.55:high?1:.73
     const skyView=eye.z>91
     const range=mirror?88:Infinity
+    const pass=mirror?1:0
+    const last=cache[pass]
+    const refresh=last.high!==high||last.cut!==cut||last.sky!==skyView||eye.distanceToSquared(last)>step*step
+    if(refresh)Object.assign(last,{x:eye.x,y:eye.y,z:eye.z,high,cut,sky:skyView})
     for(const {body,pane,box} of buildings){
       const inView=frustum.intersectsBox(box)&&(!mirror||box.distanceToPoint(eye)<range)
       body.visible=inView||!!shadowRadius&&body.castShadow
       if(pane)pane.visible=inView
     }
-    for(const {body,pane,poses,bounds,ids,near,transition,reach,tree,seats} of batches){
+    for(const {body,pane,poses,bounds,ids,near,transition,reach,tree,seats,origins,regions} of batches){
       const radius=transition*scale
       const far=tree&&!mirror?(skyView?Infinity:Math.max(eye.z+118,reach*scale)):
         cut&&seats?Infinity:Math.min(range,reach*scale)
       const cast=shadowRadius&&body.castShadow?shadowRadius*shadowRadius:0
+      const local=regions[pass]
+      if(refresh){
+        // 树木最远距离还随视点高度改变，所以预留两倍位移。跨过俯视阈值立即重选。
+        const limit=transition&&near?radius:far
+        const outer=(limit+2*step)**2
+        local.size=0
+        for(let i=0;i<poses.length;i++){
+          const k=3*i
+          const d=(eye.x-origins[k])**2+(eye.y-origins[k+1])**2+(eye.z-origins[k+2])**2
+          if(d<=outer)local.items[local.size++]=i
+        }
+      }
       let n=0,first=poses.length,lastChanged=-1
-      for(let i=0;i<poses.length;i++){
-        const a=poses[i]
-        const d=(eye.x-a[12])**2+(eye.y-a[13])**2+(eye.z-a[14])**2
+      for(let j=0;j<local.size;j++){
+        const i=local.items[j],k=i*3
+        const d=(eye.x-origins[k])**2+(eye.y-origins[k+1])**2+(eye.z-origins[k+2])**2
         if(d>far*far||transition&&near!==(d<radius*radius))continue
         if(d>cast){
           const off=i*4
@@ -75,7 +97,7 @@ export function visibility(){
         }
         if(ids[n]!==i){
           ids[n]=i
-          body.instanceMatrix.array.set(a,n*16)
+          body.instanceMatrix.array.set(poses[i],n*16)
           first=Math.min(first,n);lastChanged=n
         }
         n++

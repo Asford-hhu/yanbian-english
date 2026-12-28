@@ -9,7 +9,7 @@ export async function canopy(scene,loader,data,section,u){
   const add=(x,y,z,w,h,belt=false)=>{
     const bucket=sets[Math.floor(random()*3)]
     const t=random()*Math.PI
-    const hue=.78+random()*.36
+    const hue=.686+random()*.32
     const light=belt?new T.Color(.76*hue,.83*hue,.81*hue):new T.Color(hue,hue+.04,hue*.97)
     const center=new T.Vector3(x,y,z)
     for(let i=0;i<(belt?2:3);i++){
@@ -43,6 +43,15 @@ export async function canopy(scene,loader,data,section,u){
     const a=random()*Math.PI*2,d=332+random()*51,h=8+random()*17
     add(d*Math.cos(a),d*Math.sin(a),h*.44,h*1.72,h*1.77,true)
   }
+  // 补足远处浓淡相间的植被。画面中的小片白檐和灰瓦只作远景色块。
+  for(let i=0;i<313;i++){
+    const x=68+random()*213,y=228+random()*82,h=5.2+random()*9.4
+    add(x,y,h*.48,h*1.42,h*1.53,true)
+  }
+  for(let i=0;i<258;i++){
+    const x=-295+random()*508,y=280+random()*46,h=6+random()*12
+    add(x,y,h*.42,h*1.67,h*1.54,true)
+  }
   const plane=new T.PlaneGeometry()
   const meshes=sets.map((items,i)=>{
     const map=textures[i]
@@ -69,36 +78,79 @@ export async function canopy(scene,loader,data,section,u){
     }
     const mesh=new T.InstancedMesh(plane,mat,items.length)
     mesh.name='校荫 · '+i
+    // 镜像和主视口切换会重排树冠，避免驱动把它当作静态缓冲区。
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(items.length*3),3).setUsage(T.DynamicDrawUsage)
     mesh.frustumCulled=false
     mesh.castShadow=true
     scene.add(mesh)
     return mesh
   })
+  // 远景绘片随大气变色，不包含任何通行或室内信息。
+  const tile=document.createElement('canvas')
+  tile.width=384;tile.height=268
+  const ctx=tile.getContext('2d')
+  ctx.fillStyle='#9a4b3a';ctx.fillRect(48,95,288,168)
+  ctx.fillStyle='#ddd6c4';ctx.fillRect(42,179,300,10)
+  ctx.fillStyle='#bfb8aa';ctx.fillRect(46,226,292,34)
+  ctx.fillStyle='#584843';ctx.fillRect(47,111,290,9)
+  ctx.fillStyle='#efe7d6';ctx.fillRect(20,92,344,19)
+  ctx.fillStyle='#344251'
+  ctx.beginPath();ctx.moveTo(4,92);ctx.lineTo(79,25);ctx.lineTo(305,25);ctx.lineTo(380,92);ctx.closePath();ctx.fill()
+  ctx.strokeStyle='#8b96a2';ctx.lineWidth=2
+  for(let x=11;x<377;x+=7){ctx.beginPath();ctx.moveTo(x,91);ctx.lineTo(80+(x-11)*.61,29);ctx.stroke()}
+  ctx.fillStyle='#c3b99f';ctx.fillRect(76,22,232,7)
+  const distantColor=new T.CanvasTexture(tile)
+  distantColor.colorSpace=T.SRGBColorSpace
+  const backdrop=new T.Mesh(plane,new T.MeshBasicMaterial({map:distantColor,transparent:true,depthWrite:false}))
+  backdrop.position.set(-176,-129.04,3.372);backdrop.rotation.set(Math.PI/2,0,Math.PI/2,'ZXY')
+  backdrop.scale.set(9.67,6.85,1)
+  backdrop.name='校荫 · 远景屋瓦';scene.add(backdrop)
   const ball=new T.Sphere()
   const last=sets.map(s=>new Int32Array(s.length).fill(-1))
+  // 静态枝叶的中心、包围半径及背景密度只需计算一次。
+  const views=sets.map(list=>{
+    const bounds=new Float64Array(list.length*4)
+    const full=[],light=[],reflected=[]
+    for(let j=0;j<list.length;j++){
+      const [matrix,,belt]=list[j],a=matrix.elements
+      const k=4*j
+      bounds[k]=a[12];bounds[k+1]=a[13];bounds[k+2]=a[14]
+      bounds[k+3]=.71*matrix.getMaxScaleOnAxis()
+      if(!belt)reflected.push(j)
+      if(!belt||j%3!==2)full.push(j)
+      if(!belt||j%3===0)light.push(j)
+    }
+    return {bounds,full,light,reflected}
+  })
   return (pos,mode,high,cut,frustum,shadowRadius,mirror)=>{
+    backdrop.visible=!cut&&!mirror&&pos.x> -155&&pos.z<32
+    if(backdrop.visible){
+      backdrop.material.opacity=T.MathUtils.smoothstep(pos.x,-155,-129)*(1.-T.MathUtils.smoothstep(pos.z,14,32))
+      backdrop.material.color.set([0xffffff,0xb18f89,0x63657e,0xb3bfcb,0xd3def2][mode])
+    }
     meshes.forEach((m,i)=>{
       m.visible=!cut
       if(cut)return
       let count=0,first=sets[i].length,lastChanged=-1
       const list=sets[i]
       const reach=mirror?85:Math.max(235,pos.z+184)
-      for(let j=0;j<list.length;j++){
-        const [matrix,color,belt]=list[j]
-        // 校外背景保留间隔分布的树丛，减少天际线处的透明重叠。
-        if(belt&&(mirror||j%3===2||!high&&j%3===1))continue
-        const a=matrix.elements
-        const d=(pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2
-        if(!belt&&(d<12||d>reach*reach))continue
+      const {bounds,full,light,reflected}=views[i]
+      const indices=mirror?reflected:high?full:light
+      for(let n=0;n<indices.length;n++){
+        const j=indices[n],k=4*j
+        const x=bounds[k],y=bounds[k+1],z=bounds[k+2]
+        const d=(pos.x-x)**2+(pos.y-y)**2+(pos.z-z)**2
+        if(!list[j][2]&&(d<12||d>reach*reach))continue
         if(d>shadowRadius*shadowRadius){
-          ball.center.set(a[12],a[13],a[14])
-          ball.radius=.71*matrix.getMaxScaleOnAxis()
+          ball.center.set(x,y,z)
+          ball.radius=bounds[k+3]
           if(!frustum.intersectsSphere(ball))continue
         }
         if(last[i][count]!==j){
           last[i][count]=j
-          m.setMatrixAt(count,matrix)
-          m.setColorAt(count,color)
+          m.setMatrixAt(count,list[j][0])
+          m.setColorAt(count,list[j][1])
           first=Math.min(first,count);lastChanged=count
         }
         count++

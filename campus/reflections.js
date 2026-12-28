@@ -72,7 +72,8 @@ export function waterView(renderer,scene,cam,u,weather){
     const reuse=!reset&&previous===pool&&eye.distanceToSquared(lastEye)<travel*travel&&
       axis.dot(lastDir)>Math.cos(turn)&&tangent<lastFov*1.23&&tangent>lastFov*.69
     if(reuse){project(h);return}
-    const width=high?(pool.ground?672:1024):512
+    // 流畅档只提高两处池水的倒影采样，雨天地面仍沿用原分辨率。
+    const width=high?(pool.ground?672:1024):pool.ground?512:768
     const height=Math.round(width/Math.max(.79,Math.min(1.78,cam.aspect)))
     if(!target){
       target=new T.WebGLRenderTarget(width,height,{depthBuffer:true})

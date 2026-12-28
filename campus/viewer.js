@@ -1,11 +1,14 @@
+import {planting,plantedMeshes} from './planting.js?rev=3c5ef5a457'
+import {detailAtlas} from './finishes.js?rev=0b30258a9e'
+import {gardenFinish} from './gardens.js?rev=51b2fc9fa5'
 import {weatherLayer,weatherInputs} from './weather.js?rev=48ad56d15b'
-import {visibility} from './visibility.js?rev=v06-dot-controls-1228a'
+import {visibility} from './visibility.js?rev=e8701c754c'
 import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
 import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
-import {canopy} from './canopy.js?rev=ba853f04ca'
-import {waterView,reflectionInputs} from './reflections.js?rev=206980e68c'
+import {canopy} from './canopy.js?rev=a813b03c03'
+import {waterView,reflectionInputs} from './reflections.js?rev=4f7a50e6e6'
 import {cascadeGeometry,makeFilm,springMist} from './cascade.js?rev=992400fd7d'
-import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=791729962d'
+import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=94fb5ca74b'
 import * as T from './three.module.js'
 import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6a4e2411'
 import {world} from './walk.js?rev=7f76e64d'
@@ -65,7 +68,8 @@ async function start(){
     Promise.all([1,2,3,4].map(i=>loader.loadAsync('paver_'+i+'.jpg')))
  ])
  for(const t of paverMaps){t.wrapS=t.wrapT=T.RepeatWrapping;t.flipY=false;t.colorSpace=T.NoColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
- const size=512,texels=new Uint8Array(size*size*maps.length)
+ if(maps.length!==14)throw Error('材质库与场景版本不一致')
+  const size=512,texels=new Uint8Array(size*size*(maps.length+4))
  const c=document.createElement('canvas')
  c.width=c.height=size
  const ctx=c.getContext('2d',{willReadFrequently:true})
@@ -75,7 +79,8 @@ async function start(){
   for(let j=0;j<size*size;j++)texels[j+i*size*size]=Math.min(255,110*Math.pow((rgba[4*j]*.25+rgba[4*j+1]*.65+rgba[4*j+2]*.1)/255,2.2)/data.means[i])
   m.dispose()
  })
- const atlas=new T.DataArrayTexture(texels,size,size,maps.length)
+ detailAtlas(ctx,texels,size)
+  const atlas=new T.DataArrayTexture(texels,size,size,maps.length+4)
  atlas.format=T.RedFormat
  atlas.wrapS=atlas.wrapT=T.RepeatWrapping
  atlas.minFilter=T.LinearMipMapLinearFilter
@@ -105,6 +110,8 @@ async function start(){
  }
  const {main:material,glass,waterside,foliage}=surfaces(uniforms)
  const palette=paletteOf(data)
+  const materialKeys=Object.keys(data.palette)
+  const materials=Object.fromEntries(materialKeys.map((name,i)=>[name,palette[i]]))
  const plantPalette=palette.map(p=>p[6]===0&&[-1,6,12].includes(p[3]))
  const pavingId=Object.keys(data.palette).indexOf('广场 · 灰褐砖')
  const paneId=Object.keys(data.palette).indexOf('glass')
@@ -131,7 +138,8 @@ async function start(){
  let opening=0
  const matrix=new T.Matrix4()
  $('progress').textContent='正在铺设园路、处理光影…'
- for(const [name,off,count,len,instances] of data.meshes){
+ const planted=plantedMeshes(data.meshes)
+ for(const [name,off,count,len,instances] of planted.meshes){
   if(!instances.length)continue
   const isTowerGlass=name.includes('透明梯塔玻璃')
   const geo=new T.BufferGeometry()
@@ -154,6 +162,60 @@ async function start(){
       colors.set(isTowerGlass?[8,25,38]:[29,58,67],3*i)
     }
   }
+  // 坐标判断只用于既有铺装的外观分区。原几何数据、物理面、路线保持只读。
+  const ground=name==='LAND|草坪与道路',yard=name==='GREEN|庭园',court=name==='SCOURT|南区教学庭院'
+  const curb=name==='V05|校道·标线与侧石'
+  const xyz=geo.attributes.position.array
+  // 远景叶片是五顶点叶组，保持叶柄、枝条和簇的包围范围，收窄过大的硬边叶尖。
+  if(name.startsWith('VEG|tree|')&&name.endsWith('|far')){
+    for(let i=0;i+4<count;){
+      if(palette[ids[i]][6]!==7){i++;continue}
+      const n=i*3
+      for(let j=3;j<15;j++){
+        const base=xyz[n+j%3]
+        xyz[n+j]=base+.255*(xyz[n+j]-base)
+      }
+      i+=5
+    }
+  }
+  if(name==='V05|东场·低网围栏与灯架'){
+    for(let i=0;i<count;i++){
+      const k=materialKeys[ids[i]]
+      if(k==='球场深绿'||k==='铁黑')tags[i*4+3]=25
+    }
+  }
+  if(ground||yard||court||curb){
+    for(let i=0;i<count;i++){
+      const x=xyz[i*3],y=xyz[i*3+1]
+      const key=materialKeys[ids[i]]
+      if(curb&&key==='路沿石')tags[4*i+3]=24
+      if(curb&&key==='路标漆'&&y< -215.38&&y> -215.78&&x> -9.3&&x<12.46){
+        xyz[i*3+1]=-211.54
+        xyz[i*3]=x<0?x-.22:x-.12
+      }
+      // 长条石材跨过圆角，按原边线的斜率将末端收至切点。
+      if(ground&&key==='limestone'&&x>12&&x<12.32&&y< -216&&y> -216.07){
+        xyz[i*3]+=(-211.54-y)*(-.02245)
+        xyz[i*3+1]=-211.54
+      }
+      if(ground&&key==='courtpave'&&y< -106)tags[4*i+3]=21
+      if(yard&&key==='透水圃道'&&y< -115)tags[4*i+3]=16
+      if(court&&key==='granite'&&y< -114&&y> -217)tags[4*i+3]=16
+      if(yard&&key==='granite'&&y< -128&&y> -206)tags[4*i+3]=22
+      if(yard&&key==='brick'&&Math.abs(x)<7&&y< -232&&y> -233)tags[4*i+3]=20
+    }
+  }
+  function covered(i,j,k){
+    const X=(xyz[3*i]+xyz[3*j]+xyz[3*k])/3
+    const Y=(xyz[3*i+1]+xyz[3*j+1]+xyz[3*k+1])/3
+    const key=materialKeys[ids[i]]
+    if(yard)return key==='granite'&&Math.abs(X)<8.4&&Y< -202&&Y> -206
+    if(curb&&key==='路标漆'&&Y< -215.7&&Y> -217.08&&X>5.8&&X<15.5)return true
+    if(Y< -211.32&&Y> -217.06&&X> -9.57&&X<12.45){
+      if(court||curb||key==='limestone'||key==='line')return true
+    }
+    return false
+  }
   // 窗玻璃分开渲染，不参与阴影深度；保留原模型的喷泉水膜。
   const flowIndices=[],panes=[]
   let end=0,hasWater=false,onlyPlants=true,hasLeaves=false
@@ -163,6 +225,7 @@ async function start(){
     if(style>=38&&style<=41){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
     if(style===1||isTowerGlass){panes.push(index[i],index[i+1],index[i+2]);continue}
     if(style===11||id===pavingId||(name==='GREEN|庭园'&&oldHills.has(id)))continue
+    if((ground||yard||court||curb)&&covered(index[i],index[i+1],index[i+2]))continue
     if(style===7)hasLeaves=true
     else if(!plantPalette[id])onlyPlants=false
     index[end++]=index[i];index[end++]=index[i+1];index[end++]=index[i+2]
@@ -216,6 +279,8 @@ async function start(){
    scene.add(flowMesh);
   }
  }
+ gardenFinish(scene,material,materials)
+ const branch=planting(scene,material,materials,uniforms,planted.roots)
  const dome=new T.Mesh(new T.SphereGeometry(1190,56,32),skyMaterial(uniforms))
  dome.rotation.x=Math.PI/2
  dome.renderOrder=3
@@ -286,11 +351,11 @@ async function start(){
   last.copy(pos)
  }
  const section=new T.Plane(new V(0,0,-1),3.23)
- const leaves=await canopy(scene,loader,data,section,uniforms)
+ const leaves=await canopy(scene,loader,planted,section,uniforms)
  function cut(enabled){
   const changed=renderer.localClippingEnabled!==enabled
   renderer.localClippingEnabled=enabled
-  for(const mat of [material,glass,waterside,foliage,springFlowMaterial]){
+  for(const mat of [material,glass,waterside,foliage,springFlowMaterial,branch]){
    mat.clippingPlanes=enabled?[section]:null
    mat.clipShadows=enabled;if(changed)mat.needsUpdate=true
   }
@@ -614,15 +679,16 @@ async function start(){
  // 保留 V06 的静止/运动像素预算。手势开始时仅改变绘制区，不销毁多重采样缓冲区。
  let slow=0,cap=1500
  canvas.style.transformOrigin='left bottom'
+ canvas.style.willChange='transform'
  function pixelBudget(){
    const side=Math.max(1,innerWidth,innerHeight)
    const full=Math.min(devicePixelRatio,high?1.7:1.1,(high?2140:1230)/side)
    const ratio=travelling?Math.min(full,(high?cap:960)/side):full
    const width=Math.max(1,Math.floor(innerWidth*full)),height=Math.max(1,Math.floor(innerHeight*full))
    if(canvas.width!==width||canvas.height!==height)renderer.setDrawingBufferSize(width,height,1)
-   const w=Math.max(1,Math.floor(innerWidth*ratio)),h=Math.max(1,Math.floor(innerHeight*ratio))
+   const w=Math.max(1,Math.floor(innerWidth*ratio+1e-7)),h=Math.max(1,Math.floor(innerHeight*ratio+1e-7))
    renderer.setViewport(0,0,w,h)
-   canvas.style.transform=w===width&&h===height?'none':'scale('+width/w+','+height/h+')'
+   canvas.style.transform='scale('+width/w+','+height/h+')'
    uniforms.mirrorPixel.value.set(2/w,2/h)
    uniforms.sprayPixels.value=uniforms.weatherPixels.value=h*.5
  }
@@ -752,7 +818,8 @@ async function start(){
   const wetAnimation=weather.tick(Math.min(.25,elapsed),high)
   if(weather.refreshSurface)dirty=resetMirror=true
   if(!dirty){
-    const due=t-springFlowLast>=1000/(high?60:32)-1.5
+    // 停步后仍可见的水流和降水统一按 60 Hz 上限刷新。没有动态内容时保持休眠。
+    const due=t-springFlowLast>=1000/60-1.5
     if(due&&(wetAnimation||poolView.moving||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
     return
   }

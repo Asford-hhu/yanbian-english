@@ -1,10 +1,12 @@
+import {finishHelpers,finishes} from './finishes.js?rev=0b30258a9e'
 import {coverCode,rainWaves,weatherFinish,wetLight} from './weather.js?rev=48ad56d15b'
 import * as T from './three.module.js'
-import {mirrorCode,waterLight} from './reflections.js?rev=206980e68c'
+import {mirrorCode,waterLight} from './reflections.js?rev=4f7a50e6e6'
 
 const tones={
   brick:'b45142',oldred:'a4463a',tile:'af4c3d',cherry:'b45246',cinnabar:'b1513e',coral:'ba5c4e',
-  roof:'374a58',slate:'374d5c',tileedge:'303f4e',dome:'c0c6c9',trunk:'584536',bough:'62503f',
+  field:'295b2a',field2:'648a33',track:'914536',running:'d07a6a',tennis:'739a75',bluecourt:'354bbe',sideline:'d04a3f',
+  roof:'384d61',slate:'3a5165',tileedge:'37495b',dome:'c0c6c9',trunk:'584536',bough:'62503f',
   window:'162d37',darkglass:'152c34',glass2:'1a3845',blueglass:'204357',shade:'192c36',frame:'24303d',
   leaf0:'628036',leaf1:'355024',leaf2:'4f6a26',leaf3:'829939',leaf4:'2a4720',leaf5:'6e8326',leaf6:'405f29',
   grass:'607437',hedge:'375727',green:'456027',shrub:'50632a',azalea:'8b2350',lily:'587a2f',
@@ -46,6 +48,11 @@ vec3 skyAt(vec3 ray){
   }else{
     sky=sky*cloudTint;
     sky=mix(sky,sky/(.63+sky*.72),.52);
+    if(skyMode==0.){
+      float veil=exp(-h*7.);
+      sky=sky*vec3(.88,1.039,1.24)+vec3(.025,.076,.143);
+      sky=mix(sky,vec3(.77,.83,.88),.31*veil);
+    }
     if(skyMode==2.)sky*=mix(vec3(.88,.94,1.),vec3(.29,.36,.52),smoothstep(.0,.72,h));
   }
   return sky;
@@ -114,6 +121,7 @@ float courses(vec2 p,vec2 dims,float gap,out float patina){
   patina=(fleck(floor(tile))-.5)*(1.-smoothstep(.29,1.,max(aa.x,aa.y)));
   return max(mortar.x,mortar.y);
 }
+${finishHelpers}
 `
 
 const surface=`
@@ -291,6 +299,7 @@ if(tex==3.&&style==13.){
     diffuseColor.rgb*=.67+.28*smoothstep(2.,6.5,campusPoint.z);
   }
 }
+${finishes}
 // 限定在室内范围，反弹光保持柔和，靠近墙脚、前后排接缝处逐渐变暗。
 if(campusPoint.x>=34. && campusPoint.x<64. && campusPoint.y< -134.8){
   vec3 p=campusPoint;
@@ -455,6 +464,12 @@ if(style>=43.&&style<=45.){
   vec2 xy=campusPoint.xy;
   float forest=texture(atlas,vec3(xy*.079,12.)).r+.39*texture(atlas,vec3(xy*.014,4.)).r;
   vec3 slope=mix(vec3(.078,.122,.074),vec3(.281,.345,.395),layer*.5);
+  if(skyMode==0.){
+    float ridge=smoothstep(8.,68.,campusPoint.z);
+    slope=mix(vec3(.061,.112,.048),vec3(.122,.246,.393),.17+.33*layer);
+    slope*=.71+.46*patina8(xy*.007)+.33*patina8(xy*.073);
+    slope=mix(slope,vec3(.50,.645,.796),.11+.08*layer+.15*(1.-ridge));
+  }
   if(skyMode==1.)slope=mix(vec3(.014,.029,.034),vec3(.108,.097,.17),layer*.5);
   if(skyMode==2.)slope=mix(vec3(.007,.014,.018),vec3(.032,.055,.091),layer*.5);
   outgoingLight=mix(slope*(.85+.265*forest+.068*front.z),vec3(.49,.58,.64),.52*snowDepth*smoothstep(.17,.94,front.z));
@@ -535,6 +550,23 @@ export function groundLight(data){
     }
     if(!/^VEG\|tree.*near$|^QY_DETAIL\|树冠/.test(key))continue
     for(const m of instances)spot(m[12],m[13],2.28,'#002500db')
+  }
+  for(let j=0;j<14;j++){
+    const y=-136-j*5.5
+    spot(-3.7,y,1.59,'#001a009e');spot(3.7,y,1.59,'#001a009e')
+  }
+  for(let x=-164;x<-55;x+=7){
+    spot(x,-114.4,2.1,'#001d00b2');spot(x,-127.4,2.02,'#001d00b2')
+  }
+  spot(1.36,-209.16,4.8,'#001400f1')
+  for(let j=-2;j<=2;j++)spot(1.36+j*2.01,-212.67,.98,'#001800e7')
+  for(const [key,,,,instances] of data.meshes){
+    if(!key.startsWith('香樟'))continue
+    for(const m of instances){
+      if(m[13]>-100)continue
+      spot(m[12],m[13],3.35,'#00230099')
+      spot(m[12],m[13],1.09,'#001300f2')
+    }
   }
   g.globalCompositeOperation='lighter'
   // 校道路灯和中轴草坪灯只影响夜间的地面光斑。
