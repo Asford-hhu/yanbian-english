@@ -32,7 +32,7 @@ export const terrace=[[47.55,118.15],[47.55,143.4],...bridgeB.slice(1),...arc(17
 export const circuit=[[26,118.15],[47.55,118.15],[47.55,143.4],...bridgeB.slice(1,3),...arc(29,36),[14.42,138.21],[14.42,118.15],[26,118.15]]
 export const fromGate=[...entry.slice(2),...hall.slice(entry.length)]
 export const staffWay=[...gallery.slice(0,3),...staff.slice(1)]
-export const gym=[...entry.slice(0,-1),...dorm.slice(1)]
+export const gym=[...entry.slice(0,-1),...dorm.slice(1,-1),[55.5556,-139.24],[53.027,-142.52],[53.027,-144.56],[55.5556,-148.08],dorm.at(-1)]
 
 
 

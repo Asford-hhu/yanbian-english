@@ -1,9 +1,11 @@
-import {connectAlbum,selectPhoto} from './album.js?rev=7f76e64d'
-import {canopy} from './canopy.js?rev=7f76e64d'
-import {waterView} from './reflections.js?rev=7f76e64d'
-import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=7f76e64d'
+import {visibility} from './visibility.js?rev=v06-dot-controls-1228a'
+import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
+import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
+import {canopy} from './canopy.js?rev=v06-dot-controls-1228a'
+import {waterView} from './reflections.js?rev=v061-j05'
+import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=v061-j07'
 import * as T from './three.module.js'
-import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=7f76e64d'
+import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6a4e2411'
 import {world} from './walk.js?rev=7f76e64d'
 const $=id=>document.getElementById(id)
 const keys=new Set()
@@ -15,7 +17,8 @@ const source=async(name,type='json')=>{
  return response[type]()
 }
 async function unpackMesh(file){
- const r=await fetch('./'+file+'.bin?rev=7f76e64d')
+ const revision=file==='details'?'97b0f276':'7f76e64d'
+ const r=await fetch('./'+file+'.bin?rev='+revision)
  if(!r.ok)throw Error('模型读取失败 '+r.status)
  const buf=await r.arrayBuffer()
  if(new Uint8Array(buf)[0]!==31)return buf
@@ -32,7 +35,7 @@ async function start(){
  renderer.shadowMap.autoUpdate=false
  const canvas=renderer.domElement
  document.body.prepend(canvas)
- const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,1,.12,1350),pos=cam.position
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,1,.12,1350),pos=new V()
  const hemi=new T.HemisphereLight(0xf3f7ff,0xe6ddce,1.57)
  const sun=new T.DirectionalLight(0xffefda,2.4)
  sun.castShadow=true
@@ -42,8 +45,12 @@ async function start(){
  scene.add(hemi,sun,sun.target)
  scene.fog=new T.FogExp2(0xd3e3ec,.0023)
  const [data,bin,detail,ambient,landscape,grounds]=await Promise.all([
-    source('world.json?rev=7f76e64d'),unpackMesh('mesh'),unpackMesh('details'),unpackMesh('ambient'),unpackMesh('landscape'),source('landscape.json?rev=7f76e64d')
+    source('world.json?rev=0339b079'),unpackMesh('mesh'),unpackMesh('details'),unpackMesh('ambient'),unpackMesh('landscape'),source('landscape.json?rev=7f76e64d')
  ])
+ // 相册机位按导出时的顺序取值，保留已分享的旧场景编号。
+ const photoIds=data.spot.flatMap((s,i)=>s[9]==='PHOTO'?[i]:[])
+ const photoIndex=new Map(photoIds.map((id,i)=>[id,i]))
+ const photoSpot=i=>photoIndex.has(i)
  const extra=new Set(data.extraMeshes)
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
@@ -123,7 +130,8 @@ async function start(){
   shader.vertexShader='attribute vec4 info; attribute float flowEdge; attribute vec2 flowMotion; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nflowTag=info;flowP=position;edgeAlpha=flowEdge;motionParam=flowMotion;')
   shader.fragmentShader='uniform float springFlowTime; varying vec2 motionParam; varying float edgeAlpha; varying vec4 flowTag; varying vec3 flowP;\nfloat flowHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453123);}\nfloat flowNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(flowHash(i),flowHash(i+vec2(1.,0.)),f.x),mix(flowHash(i+vec2(0.,1.)),flowHash(i+vec2(1.,1.)),f.x),f.y);}\n'+shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n'+FLOW_GLSL).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nif(round(flowTag.w)==39.) roughnessFactor=.32; if(round(flowTag.w)==40.||round(flowTag.w)==41.) roughnessFactor=.17;')
  };
- const groups=[],plantLods=[],glassPairs=[]
+ const space=visibility(),doorLeaves=[]
+ let opening=0
  const matrix=new T.Matrix4()
  $('progress').textContent='正在铺设园路、处理光影…'
  for(const [name,off,count,len,instances] of data.meshes){
@@ -164,33 +172,18 @@ async function start(){
   geo.setAttribute('color',new T.BufferAttribute(colors,3,true))
   geo.setAttribute('info',new T.BufferAttribute(tags,4))
   geo.setAttribute('surfaceData',new T.BufferAttribute(properties,3,true))
-  const smallPlant=name.startsWith('V05|植栽·')
-  const plantLod=name.startsWith('VEG|')||smallPlant
-  const single=instances.length===1&&!plantLod
+  const single=instances.length===1&&!name.startsWith('VEG|')&&!name.startsWith('V05|植栽·')
   function assemble(g,mat){
     const obj=single?new T.Mesh(g,mat):new T.InstancedMesh(g,mat,instances.length)
     if(single){obj.matrixAutoUpdate=false;obj.matrix.fromArray(instances[0])}
     else{
-      instances.forEach((m,i)=>obj.setMatrixAt(i,matrix.fromArray(m)))
-      obj.computeBoundingSphere()
+      obj.matrixAutoUpdate=false
     }
     return obj
   }
   const mesh=assemble(geo,material)
   mesh.name=name
-  if(plantLod){
-    const shrub=name.includes('springPL')
-    const reach=smallPlant?(/苏铁|竹丛/.test(name)?24:/蕨|阔叶/.test(name)?14:9):0
-    plantLods.push([mesh,instances,name.endsWith('|near'),shrub,reach])
-    mesh.count=0;mesh.visible=false;mesh.frustumCulled=false
-  }else if(!single){
-    if(/木桌|双层床|升降桌|网罩|报告席|books_|室内·|场馆座椅|绿面黄凳|seat_|课堂|餐桌|课桌|置物|书桌|讲台|空间网架/.test(name))groups.push([mesh,instances,36])
-    else if(/班窗|双门|AC·|花槽|阳台|外机及支架/.test(name))groups.push([mesh,instances,122])
-    else if(/实景PL16|实景PL31|实景PL29/.test(name))groups.push([mesh,instances,34])
-    else if(/实景PL23/.test(name))groups.push([mesh,instances,46])
-    else if(name==='QY_DETAIL|树冠')groups.push([mesh,instances,108])
-    else if(name==='QY_DETAIL|草叶'||name==='V05|草叶')groups.push([mesh,instances,18])
-  }
+  let pane=null
   if(end){
     mesh.castShadow=!/LAND|远山|滨水人字砖|灰褐砖圈|草叶|校道·标线与侧石|卵石分带|草层落叶/.test(name)&&!name.endsWith('|far')
     mesh.receiveShadow=true
@@ -200,12 +193,16 @@ async function start(){
     const glassGeo=new T.BufferGeometry()
     for(const key of ['position','normal','color','info','surfaceData'])glassGeo.setAttribute(key,geo.getAttribute(key))
     glassGeo.setIndex(new T.BufferAttribute(new Uint32Array(panes),1))
-    const pane=assemble(glassGeo,glass)
+    pane=assemble(glassGeo,glass)
     pane.name=name+' · 镀膜'
     pane.renderOrder=1
-    if(!single){pane.instanceMatrix=mesh.instanceMatrix;glassPairs.push([mesh,pane])}
+    if(!single)pane.instanceMatrix=mesh.instanceMatrix
     scene.add(pane)
   }
+  if(name.startsWith('V06|体育馆后门·')){
+    mesh.castShadow=false
+    doorLeaves.push([mesh,instances[0],name.endsWith('北扇')?1:-1])
+  }else if(end||pane)space.add(mesh,pane,instances)
   if(flowIndices.length){
    const flowGeo=new T.BufferGeometry();
    for(const key of ['position','color','info'])flowGeo.setAttribute(key,geo.getAttribute(key));
@@ -270,8 +267,9 @@ async function start(){
  }
  const dome=new T.Mesh(new T.SphereGeometry(1190,56,32),skyMaterial(uniforms))
  dome.rotation.x=Math.PI/2
+ dome.renderOrder=3
  const skies=['kloofendal_38d_partly_cloudy_puresky','kloofendal_overcast_puresky'].map(n=>{
-  const t=loader.load(n+'.jpg',()=>dirty=true)
+  const t=loader.load(n+'.jpg',()=>{dirty=true;resetMirror=true})
   t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;return t
  })
  scene.add(dome)
@@ -279,13 +277,23 @@ async function start(){
  for(let i=0;i<drops.length;i++)drops[i]=Math.random()*32-16
  const weather=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(drops,3)),new T.PointsMaterial({size:.052,transparent:true,opacity:.56}))
  scene.add(weather)
- let dirty=true,fly=true,yaw=0,pitch=0,foot=0,eye=1.62,jumpH=0,jumpV=0,jumpBase=0,drag=null,place='',poi,hidden=false
+ let dirty=true,fly=true,yaw=0,pitch=0,foot=0,eye=1.62,jumpH=0,jumpV=0,jumpBase=0,place='',poi,hidden=false
+ const rig=chestRig(),pose=rig.pose
+ const lens=$('lens'),touch=new Map()
+ const easy=matchMedia('(prefers-reduced-motion: reduce)')
+ lens.value=easy.matches?'steady':'chest'
+ try{if(!easy.matches&&localStorage.getItem('qy-lens')==='steady')lens.value='steady'}catch{}
+ let aimYaw=0,aimPitch=0,aimFov=55,manualZoom=false,originalFov=55
+ let lookChanged=false
+ let vx=0,vy=0,vz=0,lastInput=-Infinity,travelling=false
+ let shadowReach=0
+ const ground=newGroundState()
  const poolView=waterView(renderer,scene,cam,uniforms,weather)
  const last=new V(Infinity,0,0)
  let resetMirror=true
  // 新摄影机位与 Cycles 共用太阳方向。原机位的天色保持不变。
  const directions=[[-.46,-.66,1.93],[.96,-.89,.92],[-.70,-.82,1.43],[.95,-.43,1.18],[.60,-1,.49],null,null,
-   [-.24,-.59,1.43],[.16,.43,1.34],[-.66,-.84,1.1],[-.37,-.74,1.3],[-.70,-.82,1.43],[-.70,-.82,1.43]]
+   [-.24,-.59,1.43],[.16,.43,1.34],[-.66,-.84,1.1],[-.37,-.74,1.3],[-.70,-.82,1.43],[-.70,-.82,1.43],[-.87,.32,1.64],...Array(4).fill([-.66,-.84,1.1])]
  function light(){
   const i=$('sky').selectedIndex
   night.value=[0,.44,1,.088,0][i]
@@ -299,11 +307,11 @@ async function start(){
   hemi.intensity=[1.47,1.01,.49,1.69,1.98][i]
   hemi.color.set([0xe5efff,0xc8d2ff,0x91a8e7,0xdfeaf7,0xe5f3ff][i])
   hemi.groundColor.set([0xc9b9a6,0xa38177,0x756d7c,0xb1b0ae,0xd7dee6][i])
-  const photo=preset-data.photoStart
+  const photo=photoIndex.get(preset)??(preset>=data.photoEnd?9:-1)
   const set=i===0?directions[photo]:null
   if(i===0&&photo>=7){
-    sun.intensity=[2.99,1.94,2.71,2.18,3.23,3.27][photo-7]??3.28
-    hemi.intensity=[1.79,2.23,1.94,2.04,1.64,1.61][photo-7]??1.47
+    sun.intensity=[2.99,1.94,2.71,2.18,3.23,3.27,3.71,2.71,2.71,2.71,2.71][photo-7]??3.28
+    hemi.intensity=[1.79,2.23,1.94,2.04,1.64,1.61,1.64,1.94,1.94,1.94,1.94][photo-7]??1.47
   }
   direction.fromArray(set||[[.49,-.7,1.14],[-1,-.055,.17],[-1,-.34,.23],[-.6,-.3,1],[.4,-.7,.8]][i]).normalize()
   scene.fog.color.set([0xc2d1da,0x908198,0x1c304e,0x9cafbb,0xe1ebf4][i])
@@ -311,28 +319,17 @@ async function start(){
   weather.visible=i>2;weather.material.size=i===4?.075:.034
   last.x=Infinity;dirty=true;resetMirror=true
  }
+ function prepare(view,mirror=false){
+   const casting=renderer.shadowMap.needsUpdate?shadowReach:0
+   const cut=renderer.localClippingEnabled
+   const frustum=space.select(view,pos,high,cut,casting,mirror&&!casting)
+   leaves(pos,$('sky').selectedIndex,high,cut,frustum,casting,mirror&&!casting)
+ }
  function refresh(){
-  for(const [mesh,instances,near,shrub,reach] of plantLods){
-    let k=0
-    const r=reach?reach*(high?1:.52):shrub?(high?7.8:2.1):(high?38:22)
-    const far=reach?(high?72:49):shrub?(high?121:78):Math.max(212,pos.z+125)
-    for(const a of instances){
-      const d=(pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2
-      if((d<r*r)===near&&(d<far*far||(!reach&&pos.z>91)))mesh.setMatrixAt(k++,matrix.fromArray(a))
-    }
-    mesh.count=k;mesh.visible=k>0;mesh.instanceMatrix.needsUpdate=true
-  }
-  for(const [mesh,instances,radius] of groups){
-    const r=radius*(high?1:radius>100?.81:.59)
-   let k=0
-   for(const a of instances)if((renderer.localClippingEnabled && /绿面黄凳/.test(mesh.name)) || (pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2<r*r)mesh.setMatrixAt(k++,matrix.fromArray(a))
-   mesh.count=k;mesh.visible=k>0;mesh.instanceMatrix.needsUpdate=true
-  }
-  for(const [body,pane] of glassPairs){pane.count=body.count;pane.visible=body.visible}
-  leaves(pos,$('sky').selectedIndex,high,renderer.localClippingEnabled)
   const h=Math.max(0,pos.z-21),r=Math.min(350,(pos.z<6?39:64)+h*1.2)
   const center=pos.clone().add(new V(-Math.sin(yaw),Math.cos(yaw),0).multiplyScalar(Math.max(9,h*.86)))
   center.z=Math.min(center.z,12)
+  shadowReach=r+18
   sun.position.copy(center).addScaledVector(direction,540)
   sun.target.position.copy(center)
   Object.assign(sun.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:45,far:930})
@@ -343,10 +340,11 @@ async function start(){
  const section=new T.Plane(new V(0,0,-1),3.23)
  const leaves=await canopy(scene,loader,data,section)
  function cut(enabled){
+  const changed=renderer.localClippingEnabled!==enabled
   renderer.localClippingEnabled=enabled
   for(const mat of [material,glass,springFlowMaterial]){
    mat.clippingPlanes=enabled?[section]:null
-   mat.clipShadows=enabled;mat.needsUpdate=true
+   mat.clipShadows=enabled;if(changed)mat.needsUpdate=true
   }
   $('cut').setAttribute('aria-pressed',String(enabled))
   section.constant=preset===158?7.18:3.23
@@ -421,9 +419,10 @@ async function start(){
  const widths={3:108,17:83,123:77,125:159,131:67,135:156,136:46,143:355,158:152}
  let preset=null
  function frame(i,a){
-  cam.fov=a[8]
+  // V06.1 的摄影机使用 36 mm 水平画幅，网页使用垂直视角。
+  cam.fov=photoSpot(i)&&i>=data.photoEnd?2*Math.atan(Math.tan(a[8]*Math.PI/360)/1.5)*180/Math.PI:a[8]
   pos.fromArray(a,1)
-  if(i>=data.photoStart && cam.aspect<1.42){
+  if(photoSpot(i) && cam.aspect<1.42){
     const scale=Math.min(1.68,Math.pow(1.5/cam.aspect,.71))
     cam.fov=Math.min(106,T.MathUtils.radToDeg(2*Math.atan(scale*Math.tan(T.MathUtils.degToRad(cam.fov)*.5))))
   }
@@ -433,7 +432,18 @@ async function start(){
    const width=2*pos.distanceTo(target)*Math.tan(cam.fov*Math.PI/360)*cam.aspect
    if(width<widths[i])pos.sub(target).multiplyScalar(widths[i]/width).add(target)
   }else if(cam.aspect<.75 && [45,46,61,62,103,115,138,139,146,149,151].includes(i))cam.fov=Math.min(96,cam.fov*1.26)
+  aimFov=originalFov=cam.fov
+  manualZoom=false
   cam.updateProjectionMatrix()
+ }
+ function resetMotion(){
+  keys.clear()
+  vx=vy=vz=ground.vx=ground.vy=0
+  aimYaw=yaw;aimPitch=pitch;aimFov=cam.fov
+  lastInput=-Infinity
+  rig.reset(yaw,foot)
+  touch.clear();lookChanged=false
+  dirty=true
  }
  function stop(){
   arrived=false;tour=0;$('tour').textContent='沿廊漫游'
@@ -445,12 +455,13 @@ async function start(){
   const a=data.spot[i]||data.spot[0]
   if(!starting){
    const name=a[0]
-   if(i>=data.photoStart){
-     const photo=i-data.photoStart
+   if(photoSpot(i)){
+     const photo=photoIndex.get(i)
      selectPhoto(photo)
      $('sky').selectedIndex=photo===5?1:photo===6?2:0
-     $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'square'
+     $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'gym'
    }
+   else if(i>=data.photoEnd)$('trail').value='gym'
    else if(name.includes('左梯后台'))$('trail').value='backstage'
     else if(name.includes('行雅中庭') && i>=166)$('trail').value='gallery'
     else if(name.includes('清正报告厅') && i>=161)$('trail').value='exit'
@@ -476,20 +487,25 @@ async function start(){
   foot=physics.floor(pos.x,pos.y,pos.z-1.4)
   eye=Math.max(1.35,Math.min(1.8,pos.z-foot))
   if(!fly && physics.recoverFloor(pos.x,pos.y)!==null && pos.z<foot+eye)pos.z=foot+eye
+  resetMotion()
   $('spots').value=String(i);light()
   if(!starting&&$('album').open===false&&location.hash!=='#'+i){
     history.replaceState(null,'','#'+i)
   }
  }
- for(const [label,from,to] of [['光影集 · 同机位',data.photoStart,data.spot.length],['校园漫游',0,data.photoStart]]){
+ const sceneIds=data.spot.map((s,i)=>i)
+ for(const [label,ids] of [
+    ['光影集 · 同机位',photoIds],
+    ['行健楼 · 大厅与场室',sceneIds.filter(i=>i>=data.photoEnd&&!photoSpot(i))],
+    ['校园漫游',sceneIds.slice(0,data.photoStart)]]){
   const group=document.createElement('optgroup')
   group.label=label
-  for(let i=from;i<to;i++)group.append(new Option(data.spot[i][0].replace('光影 · ',''),i))
+  for(const i of ids)group.append(new Option(data.spot[i][0].replace('光影 · ',''),i))
   $('spots').append(group)
  }
- document.addEventListener('albumopen',()=>{keys.clear();stop();drag=null})
+ document.addEventListener('albumopen',()=>{clearInput();stop()})
  connectAlbum(i=>{
-   jump(i+data.photoStart)
+   jump(photoIds[i])
    if(hidden)$('hide').click()
  })
  quality.onchange=()=>{
@@ -508,6 +524,7 @@ async function start(){
   foot=physics.floor(...route[0],z)
   pos.set(...route[0],foot+1.62);eye=1.62;pitch=(route===west||route===east) ? .29 : .028
   yaw=Math.atan2(route[0][0]-route[1][0],route[1][1]-route[0][1])
+  fly=false;resetMotion()
   tour=1;$('tour').textContent='停止漫游';$('tour').blur()
  }
  function follow(distance){
@@ -548,29 +565,83 @@ async function start(){
    if(renderer.localClippingEnabled)cut(false)
    pos.z=foot+1.62;eye=1.62;pitch=.025
   }
-  fly=!fly;dirty=true
+  fly=!fly;resetMotion()
  }
  $('portal').onclick=()=>{
   if(!poi)return
   jumpH=0;jumpV=0;jumpBase=0
-  pos.fromArray(poi,3);foot=pos.z;pos.z+=1.62;fly=false;yaw=poi[7];pitch=0;dirty=true
+  stop();preset=null
+  pos.fromArray(poi,3);foot=pos.z;pos.z+=1.62;eye=1.62;fly=false;yaw=poi[7];pitch=0;resetMotion()
  }
  $('hide').onclick=()=>{
   hidden=!hidden;dirty=true
   document.querySelectorAll('header,footer,#pad').forEach(el=>el.style.display=hidden?'none':'')
  }
- canvas.onpointerdown=e=>{stop();preset=null;if(hidden)$('hide').click();canvas.setPointerCapture(e.pointerId);drag=e}
- canvas.onpointermove=e=>{
-  if(!drag)return
-  yaw-=(e.clientX-drag.clientX)*.004
-  pitch=T.MathUtils.clamp(pitch-(e.clientY-drag.clientY)*.004,-1.552,1.552)
-  drag=e;dirty=true
+ function changeLens(){
+  try{localStorage.setItem('qy-lens',lens.value)}catch{}
+  if(!manualZoom&&rig.pose.mounted)aimFov=lens.value==='chest'?walkFov():originalFov
+  lens.blur();dirty=true
  }
- canvas.onlostpointercapture=()=>drag=null
- canvas.onwheel=e=>{preset=null;cam.fov=T.MathUtils.clamp(cam.fov+Math.sign(e.deltaY)*3,28,98);cam.updateProjectionMatrix();dirty=true}
+ function walkFov(){
+   return Math.max(originalFov,cam.aspect<.86?84:70)
+ }
+ lens.onchange=changeLens
+ easy.onchange=e=>{if(e.matches){lens.value='steady';dirty=true}}
+ function zoom(factor){
+   preset=null;manualZoom=true
+   aimFov=T.MathUtils.clamp(aimFov*factor,27,106)
+   dirty=true
+ }
+ // Direct drag applies the exact input angle at the next render, without trailing.
+ function dragLook(dx,dy){
+   const sensitivity=T.MathUtils.clamp(cam.fov*Math.PI/180/innerHeight*1.55,.0009,.0045)
+   const nextYaw=aimYaw-dx*sensitivity
+   const nextPitch=T.MathUtils.clamp(aimPitch-dy*sensitivity,-1.552,1.552)
+   if(nextYaw===aimYaw&&nextPitch===aimPitch)return
+   yaw=aimYaw=nextYaw
+   pitch=aimPitch=nextPitch
+   lookChanged=true;dirty=true
+ }
+ let pressX=0,pressY=0,dragged=false
+ canvas.onpointerdown=e=>{
+   if(e.button!==0&&e.pointerType!=='touch')return
+   stop();preset=null
+   dragged=touch.size>0;pressX=e.clientX;pressY=e.clientY
+   canvas.setPointerCapture(e.pointerId)
+   touch.set(e.pointerId,{x:e.clientX,y:e.clientY})
+ }
+ function pointerMotion(e){
+   const before=touch.get(e.pointerId)
+   if(!before)return
+   const point={x:e.clientX,y:e.clientY}
+   if((point.x-pressX)**2+(point.y-pressY)**2>25)dragged=true
+   touch.set(e.pointerId,point)
+   if(touch.size>1){
+     let other
+     for(const [id,p] of touch)if(id!==e.pointerId){other=p;break}
+     const distance=p=>Math.max(12,Math.hypot(p.x-other.x,p.y-other.y))
+     const ratio=distance(before)/distance(point)
+     if(ratio!==1)zoom(ratio)
+     return
+   }
+   dragLook(point.x-before.x,point.y-before.y)
+ }
+ canvas.onpointermove=pointerMotion
+ canvas.onpointerup=e=>{pointerMotion(e);touch.delete(e.pointerId)}
+ canvas.onpointercancel=canvas.onlostpointercapture=e=>touch.delete(e.pointerId)
+ canvas.onclick=()=>{if(hidden&&!dragged)$('hide').click()}
+ canvas.onwheel=e=>{
+   e.preventDefault()
+   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1)
+   zoom(Math.exp(T.MathUtils.clamp(delta*(e.ctrlKey?.006:.001),-.22,.22)))
+ }
+ function clearInput(){
+   keys.clear();touch.clear();lookChanged=false;vx=vy=vz=ground.vx=ground.vy=0
+   aimYaw=yaw;aimPitch=pitch
+ }
  window.onkeydown=e=>{
   if($('album').open)return
-  if(e.target.tagName==='SELECT')return
+  if(e.target.tagName==='SELECT'||e.ctrlKey||e.metaKey||e.altKey)return
   if(e.code==='Space'&&!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&!e.target.isContentEditable){
    e.preventDefault()
    if(!e.repeat){
@@ -578,19 +649,33 @@ async function start(){
     else if(jumpH===0&&jumpV===0){stop();preset=null;jumpBase=fly?pos.z:0;jumpV=4.8}
    }
   }
+  if(!e.repeat&&e.code==='KeyC'&&!e.ctrlKey&&!e.metaKey){
+   lens.value=lens.value==='chest'?'steady':'chest';changeLens()
+  }
   if(!e.repeat&&e.code==='KeyF')$('mode').click()
   if(!e.repeat&&e.code==='KeyH')$('hide').click()
-  keys.add(e.code)
+  if(!e.repeat)keys.add(e.code)
  }
  window.onkeyup=e=>keys.delete(e.code)
- window.onblur=()=>keys.clear()
+ window.onblur=clearInput
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput()})
  for(const b of document.querySelectorAll('#pad button')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)}
-  b.onlostpointercapture=()=>keys.delete(b.dataset.k)
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.k)
+ }
+ // 只在开始移动、连续慢帧或停手时调整绘图缓冲区。CSS 视口和镜头比例不变。
+ let slow=0,cap=1500
+ function pixelBudget(){
+  const limit=travelling?(high?cap:960):(high?2140:1230)
+  const ratio=Math.min(high?1.7:1.1,devicePixelRatio,limit/Math.max(innerWidth,innerHeight))
+  if(canvas.width!==Math.floor(innerWidth*ratio)||canvas.height!==Math.floor(innerHeight*ratio)){
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+  }
  }
  function resize(){
-  const width=high?2140:1230
-  renderer.setPixelRatio(Math.min(high?1.7:1.1,devicePixelRatio,width/Math.max(innerWidth,innerHeight)))
+  canvas.style.width=innerWidth+'px'
+  canvas.style.height=innerHeight+'px'
+  pixelBudget()
   const shadow=high?2048:1024
   if(sun.shadow.mapSize.x!==shadow){
     sun.shadow.mapSize.set(shadow,shadow)
@@ -598,8 +683,8 @@ async function start(){
     last.x=Infinity
   }
   resetMirror=true
-  renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();dirty=true
-  if(preset!==null && data.spot[preset])frame(preset,data.spot[preset])
+  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();dirty=true
+  if(preset!==null&&data.spot[preset]&&!tour)frame(preset,data.spot[preset])
  }
  window.onresize=resize
  resize()
@@ -617,35 +702,86 @@ async function start(){
  const down=code=>+keys.has(code)
  function loop(t){
   requestAnimationFrame(loop)
-  const elapsed=(t-prev)*.001,dt=Math.min(.085,elapsed);prev=t
+  const elapsed=Math.max(0,(t-prev)*.001),dt=Math.min(.085,elapsed);prev=t
   if($('album').open||document.hidden)return
-  const u=down('KeyD')-down('KeyA'),v=down('KeyW')-down('KeyS'),w=down('KeyE')-down('KeyQ')
-  const speed=dt*(down('ShiftLeft')||down('ShiftRight')?2.7:1)*(fly?Math.max(8,pos.z*.24):3.65)
-  const c=Math.cos(yaw),s=Math.sin(yaw)
-  if(tour)follow(Math.min(.4,Math.max(dt,elapsed))*4.32)
+  const u=down('KeyD')-down('KeyA'),v=down('KeyW')-down('KeyS'),w=fly?down('KeyE')-down('KeyQ'):0
+  const fast=down('ShiftLeft')||down('ShiftRight')
+  // Count a short visible slow frame without catching up long stalls.
+  const groundDt=Math.min(.2,elapsed)
+  const startX=pos.x,startY=pos.y
+  let moving=lookChanged;lookChanged=false
   if(u||v||w){
-   preset=null
-   stop()
-   const dx=(c*u-s*v)*speed,dy=(s*u+c*v)*speed
-   if(fly){pos.x+=dx;pos.y+=dy;pos.z=Math.max(1.62,(physics.recoverFloor(pos.x,pos.y)??-Infinity)+1.35,pos.z+w*speed)}
-   else{
-    const steps=Math.max(1,Math.ceil(speed/.077))
-    for(let i=0;i<steps;i++){
-     const x=pos.x+dx/steps,y=pos.y+dy/steps
-     let z=physics.step(x,pos.y,foot)
-     if(z!==null){pos.x=x;foot=z}
-     z=physics.step(pos.x,y,foot)
-     if(z!==null){pos.y=y;foot=z}
+    if(tour)stop()
+    preset=null
+  }
+  if(tour){
+    follow(dt*(fast?3.7:1.74))
+    aimYaw=yaw;aimPitch=pitch
+    moving=true
+  }else{
+    if(yaw!==aimYaw||pitch!==aimPitch){
+      yaw=damp(yaw,aimYaw,51,dt,.00009)
+      pitch=damp(pitch,aimPitch,51,dt,.00009)
+      moving=true
     }
-    pos.z=foot+eye
-   }
-   dirty=true
+    if(u||v||w||vx||vy||vz||ground.vx||ground.vy){
+      const c=Math.cos(yaw),s=Math.sin(yaw)
+      if(fly){
+        const speed=Math.max(8,pos.z*.24)*(fast?2.7:1)/Math.max(1,Math.hypot(u,v,w))
+        const rate=u||v||w?13:20
+        vx=damp(vx,(c*u-s*v)*speed,rate,dt,.008)
+        vy=damp(vy,(s*u+c*v)*speed,rate,dt,.008)
+        vz=damp(vz,w*speed,rate,dt,.008)
+        pos.x+=vx*dt;pos.y+=vy*dt
+        pos.z=Math.max(1.62,(physics.recoverFloor(pos.x,pos.y)??-Infinity)+1.35,pos.z+vz*dt)
+      }else{
+        foot=groundMotion(ground,pos,foot,physics,u,v,c,s,fast,groundDt)
+        pos.z=foot+eye
+      }
+      moving=!!(moving||pos.x!==startX||pos.y!==startY||vz)
+    }
   }
   if(jumpH>0||jumpV!==0){
-   jumpV-=16*dt;jumpH+=jumpV*dt
-   if(jumpH<=0){jumpH=0;jumpV=0}
-   pos.z=(fly?jumpBase:foot)+jumpH+(fly?0:eye)
-   dirty=true
+    jumpV-=16*dt;jumpH+=jumpV*dt
+    if(jumpH<=0){jumpH=0;jumpV=0}
+    pos.z=(fly?jumpBase:foot)+jumpH+(fly?0:eye)
+    moving=true
+  }
+  const travel=Math.hypot(pos.x-startX,pos.y-startY)
+  const chest=!fly&&lens.value==='chest'
+  if(chest&&!pose.mounted&&travel>.00001&&!manualZoom)aimFov=walkFov()
+  if(travel>.00001&&preset!==null)preset=null
+  if(rig.update(!fly&&!tour?groundDt:dt,travel,yaw,foot,eye,!fly&&!jumpH,chest))moving=true
+  if(cam.fov!==aimFov){
+    cam.fov=damp(cam.fov,aimFov,manualZoom?25:6,dt,.014)
+    cam.updateProjectionMatrix();moving=true
+  }
+  if(moving){
+    lastInput=t;dirty=true
+    if(high&&travelling&&elapsed>0){
+      slow=elapsed>.022?Math.min(6,slow+1):Math.max(0,slow-1)
+      if(slow===6&&cap>1180){cap=1180;pixelBudget()}
+    }
+  }
+  const active=t-lastInput<195
+  if(active!==travelling){
+    travelling=active
+    slow=0
+    if(!active)resetMirror=true
+    pixelBudget();dirty=true
+  }
+  // 中间两扇门按与门洞的距离向体育馆内偏转，双向通行。独立梯间各层为常开门。
+  const target=pos.z>.9&&pos.z<4.15&&Math.abs(pos.y+186.91)<1.94?
+    1-T.MathUtils.smoothstep(Math.abs(pos.x-59.259),1.15,2.95):0
+  if(opening!==target){
+    opening=damp(opening,target,14,dt,.0004)
+    for(const [leaf,m,side] of doorLeaves){
+      leaf.matrix.makeRotationZ(side*opening*Math.PI*.498)
+      leaf.matrix.setPosition(m[12],m[13],m[14])
+      leaf.matrixWorldNeedsUpdate=true
+    }
+    dirty=true
+    if(opening===target)resetMirror=true
   }
   if(weather.visible){
    for(let i=2;i<drops.length;i+=3){drops[i]-=dt*(snow.value?1.5:12);if(drops[i]<-16)drops[i]+=32}
@@ -657,21 +793,30 @@ async function start(){
     if(t-springFlowLast>=1000/(high?24:14)&&(poolView.moving||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
     return
    }
-   cam.near=pos.z>37?.92:pos.z>9?.31:.115;cam.updateProjectionMatrix()
-  cam.lookAt(pos.x-Math.sin(yaw)*Math.cos(pitch),pos.y+Math.cos(yaw)*Math.cos(pitch),pos.z+Math.sin(pitch))
-  dome.position.copy(pos)
-  if(last.distanceTo(pos)>(pos.z>40?14:4))refresh()
-   poolView.update(t,high,resetMirror)
-   resetMirror=false
+  const near=pos.z>37?.92:pos.z>9?.31:fly?.115:.075
+  if(cam.near!==near){cam.near=near;cam.updateProjectionMatrix()}
+  const facing=yaw+pose.yaw,rise=pitch+pose.pitch
+  const left=Math.sin(facing),ahead=Math.cos(facing)
+  cam.position.set(pos.x+pose.right*ahead-pose.forward*left,pos.y+pose.right*left+pose.forward*ahead,pos.z+pose.height)
+  cam.lookAt(cam.position.x-left*Math.cos(rise),cam.position.y+ahead*Math.cos(rise),cam.position.z+Math.sin(rise))
+  if(pose.roll)cam.rotateZ(pose.roll)
+  dome.position.copy(cam.position)
+  if(last.distanceTo(pos)>(pos.z>40?23:12))refresh()
+  poolView.update(t,high,resetMirror,travelling,prepare)
+  resetMirror=false
+  prepare(cam)
   poi=data.portal.find(([x,y,z])=>Math.hypot(pos.x-x,pos.y-y,pos.z-z-1.62)<2.3)
-  $('portal').hidden=!poi;if(poi)$('portal').textContent=poi[6]+'　空格'
-  $('mode').textContent=fly?'切换步行':'切换飞行'
+  const hidePortal=hidden||!poi
+  if($('portal').hidden!==hidePortal)$('portal').hidden=hidePortal
+  if(poi&&$('portal').textContent!==poi[6]+'　空格')$('portal').textContent=poi[6]+'　空格'
+  const mode=fly?'切换步行':'切换飞行'
+  if($('mode').textContent!==mode)$('mode').textContent=mode
   const inPlan=plan()
    const start=data.spot[+$('spots').value]||data.spot[0]
   const nearSpot=(place.startsWith('南区 · ')||place.startsWith('北区 · ')) && Math.hypot(pos.x-start[1],pos.y-start[2])<7
-  $('place').textContent=(inPlan?((preset===158?'北区二层　':'南区一层　')+$('plan').getAttribute('aria-label')):arrived?finish+' · 已到达':tour&&route===square?(pos.x<-41?'钟楼弧廊':pos.x<-9?'克俭楼一层弧廊':pos.x<15?'跨路长廊':pos.y>34?'谦益楼架空段':'十字廊北段'):fly?place:physics.room(pos.x,pos.y,foot)||(tour&&route===north?'北区外廊':nearSpot?place:'校园步道'))+'　·　'+(fly?'飞行':'步行')+' '+pos.z.toFixed(1)+' m'
-   if(preset>=data.photoStart&&!inPlan)$('place').textContent=place.slice(5)+'　·　'+(fly?'飞行':'步行')+' '+pos.z.toFixed(1)+' m'
-   if(hidden)$('portal').hidden=true
+  const label=photoSpot(preset)&&!inPlan?place.slice(5):preset>=data.photoEnd?place:(inPlan?((preset===158?'北区二层　':'南区一层　')+$('plan').getAttribute('aria-label')):arrived?finish+' · 已到达':tour&&route===square?(pos.x<-41?'钟楼弧廊':pos.x<-9?'克俭楼一层弧廊':pos.x<15?'跨路长廊':pos.y>34?'谦益楼架空段':'十字廊北段'):fly?place:physics.room(pos.x,pos.y,foot)||(tour&&route===north?'北区外廊':nearSpot?place:'校园步道'))
+  const status=label+'　·　'+(fly?'飞行':chest&&pose.mounted?'胸挂':'步行')+' '+(pos.z+(chest&&pose.mounted?1.39-eye:0)).toFixed(1)+' m'
+  if($('place').textContent!==status)$('place').textContent=status
   springFlowDraw(t);dirty=false
  }
  loop(prev);$('load').remove()

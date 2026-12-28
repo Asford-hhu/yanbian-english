@@ -47,7 +47,7 @@ export async function canopy(scene,loader,data,section){
   const meshes=sets.map((items,i)=>{
     const map=textures[i]
     map.colorSpace=T.SRGBColorSpace
-    map.anisotropy=4
+    map.anisotropy=2
     const mat=new T.MeshBasicMaterial({map,alphaTest:.36,depthWrite:true,side:T.DoubleSide,alphaToCoverage:true})
     const mesh=new T.InstancedMesh(plane,mat,items.length)
     mesh.name='校荫 · '+i
@@ -56,27 +56,49 @@ export async function canopy(scene,loader,data,section){
     scene.add(mesh)
     return mesh
   })
-  return (pos,mode,high,cut)=>{
+  const ball=new T.Sphere()
+  const last=sets.map(s=>new Int32Array(s.length).fill(-1))
+  return (pos,mode,high,cut,frustum,shadowRadius,mirror)=>{
     meshes.forEach((m,i)=>{
-      let count=0
-      for(const [matrix,color,belt] of sets[i]){
+      m.visible=!cut
+      if(cut)return
+      let count=0,first=sets[i].length,lastChanged=-1
+      const list=sets[i]
+      const reach=mirror?85:Math.max(235,pos.z+184)
+      for(let j=0;j<list.length;j++){
+        const [matrix,color,belt]=list[j]
+        // 校外背景保留间隔分布的树丛，减少天际线处的透明重叠。
+        if(belt&&(mirror||j%3===2||!high&&j%3===1))continue
         const a=matrix.elements
         const d=(pos.x-a[12])**2+(pos.y-a[13])**2+(pos.z-a[14])**2
-        if(!belt&&(d<12||d>Math.max(235,pos.z+184)**2))continue
-        m.setMatrixAt(count,matrix)
-        m.setColorAt(count++,color)
+        if(!belt&&(d<12||d>reach*reach))continue
+        if(d>shadowRadius*shadowRadius){
+          ball.center.set(a[12],a[13],a[14])
+          ball.radius=.71*matrix.getMaxScaleOnAxis()
+          if(!frustum.intersectsSphere(ball))continue
+        }
+        if(last[i][count]!==j){
+          last[i][count]=j
+          m.setMatrixAt(count,matrix)
+          m.setColorAt(count,color)
+          first=Math.min(first,count);lastChanged=count
+        }
+        count++
       }
       m.material.color.set([0xffffff,0x9697b9,0x424e72,0xb1baca,0xc2cfd4][mode])
-      if(!!m.material.clippingPlanes!==cut){
-        m.material.clippingPlanes=cut?[section]:null
-        m.material.clipShadows=cut
-        m.material.needsUpdate=true
-      }
       m.count=count
-      m.visible=count>0&&!cut
+      m.visible=count>0
       m.castShadow=high&&pos.z<127
-      m.instanceMatrix.needsUpdate=true
-      if(m.instanceColor)m.instanceColor.needsUpdate=true
+      if(lastChanged>=first){
+        for(const buffer of [m.instanceMatrix,m.instanceColor]){
+          let lo=first*buffer.itemSize,hi=(lastChanged+1)*buffer.itemSize
+          // Keep pending uploads bounded without dropping any changed slot.
+          for(const r of buffer.updateRanges){lo=Math.min(lo,r.start);hi=Math.max(hi,r.start+r.count)}
+          buffer.clearUpdateRanges()
+          buffer.addUpdateRange(lo,hi-lo)
+          buffer.needsUpdate=true
+        }
+      }
     })
   }
 }

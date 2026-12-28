@@ -1,13 +1,14 @@
 const $=id=>document.getElementById(id)
-const names=['钟楼与叠泉池','展演广场','生物园水岸','白柱长廊','行知楼','广场晚霞','庭院初灯','林荫校道','五常中庭','行健楼大堂','中庭廊下','中轴绿荫','东侧网球场']
-const periods=['日间 · 俯瞰','日间 · 俯瞰','日间 · 步行','日间 · 步行','日间 · 远眺','日落 · 西望','入夜 · 庭院','日间 · 行雅楼旁','日间 · 天井','日间 · 体育墙','日间 · 阅览室前','日间 · 南门内','日间 · 行健楼东侧']
+const names=['钟楼与叠泉池','展演广场','生物园水岸','白柱长廊','行知楼','广场晚霞','庭院初灯','林荫校道','五常中庭','行健楼大堂','中庭廊下','中轴绿荫','东侧网球场','红砖小楼','运动剪影','小报告厅舞台','小报告厅座席','行健楼大厅']
+const periods=['日间 · 俯瞰','日间 · 俯瞰','日间 · 步行','日间 · 步行','日间 · 远眺','日落 · 西望','入夜 · 庭院','日间 · 行雅楼旁','日间 · 天井','日间 · 体育墙','日间 · 阅览室前','日间 · 南门内','日间 · 行健楼东侧','日间 · 行健楼外','室内 · 运动墙','室内 · 后排望向讲台','室内 · 讲台侧回望','室内 · 高厅望向下厅']
 const number=i=>String(i+1).padStart(2,'0')
+const photoRev=i=>i<13?'7f76e64d':'v061-j05'
 const album=$('album')
 let current=0,origin=null
 function show(i){
   current=(i+names.length)%names.length
   const id=number(current)
-  $('still').src='./photos/'+id+'.jpg?rev=7f76e64d'
+  $('still').src='./photos/'+id+'.jpg?rev='+photoRev(current)
   $('still').alt='清远市第一中学 · '+names[current]+'，三维静帧'
   $('photoName').textContent=names[current]
   $('period').textContent=periods[current]+' · 三维渲染'
@@ -70,7 +71,7 @@ export function openAlbum(){
       b.title=label
       thumb.alt=''
       thumb.decoding='async'
-      thumb.src='./photos/'+number(i)+'s.jpg?rev=7f76e64d'
+      thumb.src='./photos/'+number(i)+'s.jpg?rev='+photoRev(i)
       b.append(thumb)
       b.onclick=()=>show(i)
       $('film').append(b)

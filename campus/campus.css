@@ -28,7 +28,9 @@ header>*,footer>*{pointer-events:auto}
 #options,#help{position:absolute;right:0;top:calc(100% + 9px);padding:7px;display:grid;align-items:stretch;min-width:194px;background:rgba(13,30,34,.95)}
 #options>*{padding-inline:14px;justify-content:space-between;min-height:40px}
 #options .row{display:flex;align-items:center;border-bottom:var(--rule);padding-right:2px;padding-bottom:5px;margin-bottom:4px}
-#quality{color:var(--gold)}
+#quality,#lens{color:var(--gold)}
+#options{min-width:218px}
+#help{max-height:calc(100dvh - 95px);overflow:auto}
 kbd,#plantCompare span{color:#c4d4d5}
 [aria-pressed=true],[aria-expanded=true]{background-color:#53776e}
 #place{padding:13px 17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;min-width:0}
@@ -62,7 +64,7 @@ kbd,#plantCompare span{color:#c4d4d5}
 #progress{color:#e7eeee}
 #album{position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100%;height:100%;background:#0c1416;color:#fff}
 #album::backdrop{background:#0c1416}
-.sheet{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.sheet{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
 .filmhead,#photoInfo{padding:12px clamp(16px,3vw,56px);display:flex;justify-content:space-between;align-items:center;gap:14px}
 .filmhead>span:first-child{font-weight:600;font-size:15px}
 #counter{color:#b7c8c4;letter-spacing:.1em;font:15px Georgia;margin-left:auto}
@@ -85,7 +87,7 @@ kbd,#plantCompare span{color:#c4d4d5}
 #film button{display:block;padding:0;border:2px solid transparent;border-radius:6px;overflow:hidden;opacity:.58;min-height:0}
 #film [aria-current="true"],#film button:hover{opacity:1}
 #film [aria-current="true"]{border-color:var(--gold)}
-#film img{display:block;width:clamp(42px,calc((90vw - 408px) / 13),84px);aspect-ratio:3/2;object-fit:cover}
+#film img{display:block;width:clamp(42px,calc((94vw - 505px) / 18),84px);aspect-ratio:3/2;object-fit:cover}
 #explore{height:44px;padding:0 17px}
 @media(max-width:895px){
   #brand span{display:none}#spots{width:195px}#place{font-size:13px}

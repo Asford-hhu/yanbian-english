@@ -117,7 +117,7 @@ vec3 front=normalize(cross(dFdx(campusPoint),dFdy(campusPoint)));
 vec3 n=abs(front);
 vec3 viewRay=normalize(cameraPosition-campusPoint);
 float style=round(tag.w), tex=round(tag.x);
-float grain=1.,heightM=0.,moisture=0.;
+float grain=1.,heightM=0.,moisture=0.,roomShade=1.;
 vec2 uv=n.z>max(n.x,n.y)?campusPoint.xy:(n.y>n.x?campusPoint.xz:campusPoint.yz);
 vec2 uvDx=dFdx(uv),uvDy=dFdy(uv);
 if(style>=30. && style<=32.){
@@ -134,7 +134,7 @@ if(style>=30. && style<=32.){
   }
 }
    if(style==33.){float fade=1.-smoothstep(-85.285281041,-84.384461598,dot(gridPos.xy,vec2(0.998755528,-0.049873792)));vec3 finish=vec3(0.219526200,0.201556254,0.162029376)*texture2D(paverNeck,gridPos.xy/2.15).r*1.9;diffuseColor.rgb=mix(diffuseColor.rgb,finish,fade);}
-if(style==11.)discard;
+// 11 号面已在网格解包时剔除，让显卡尽早跳过被遮挡的像素。
    if(style==15. && n.z>.9){
     vec2 p=campusPoint.xy;
     vec2 tile=gridPos.xy/.6;
@@ -247,7 +247,7 @@ if(tex==3.&&style==13.){
   diffuseColor.rgb*=(.961+.072*level)*(1.-.44*joint);
   heightM=-.0026*joint+.00021*grain;
 }else if(style==51.){
-  float chip=grit(uv,198.)+.6*grit(uv,75.);
+  float chip=grit(uv,186.)+.66*grit(uv,72.)+.23*grit(uv,38.);
   diffuseColor.rgb*=1.+chip*.94;
   heightM=.0007*chip;
 }else if(style==53.){
@@ -259,10 +259,90 @@ if(tex==3.&&style==13.){
   float fibers=wearField(woodUV*vec2(46.7,2.8));
   diffuseColor.rgb*=.704+.571*fibers;
   heightM=.0019*fibers;
+}else if(style>=56. && style<=64.){
+  // 座椅、地毯与银帘的纹理用局部面坐标。颜色和粗糙度与静帧共用材质表。
+  if(style==56. || style==59. || style==60. || style==63.){
+    float nap=grit(uv,174.);
+    diffuseColor.rgb*=.98+.2*nap;
+    if(style==56.){
+      float rim=pow(1.-min(1.,abs(dot(front,viewRay))),2.);
+      diffuseColor.rgb*=.86+.27*max(0.,front.z)+.19*rim;
+      diffuseColor.rgb+=vec3(.015,.002,.003)*rim;
+    }
+    if(style==59.)diffuseColor.rgb*=.89+.17*wearField(uv*5.1);
+    if(style==60.)diffuseColor.rgb*=.80+.32*n.x;
+    heightM=(style==59.?.0012:.00042)*nap;
+  }else if(style==58. || style==61. || style==62.){
+    vec2 axis=n.z>.7?uv.yx:uv;
+    float wood=wearField(axis*vec2(38.,2.7));
+    diffuseColor.rgb*=.82+.32*wood;
+    if(style==62.){
+      float seam=straightGrid(axis,vec2(.038,9.5),.0035);
+      diffuseColor.rgb*=1.-.67*seam;
+      heightM=-.0016*seam;
+    }
+  }else if(style==64.){
+    diffuseColor.rgb*=.67+.28*smoothstep(2.,6.5,campusPoint.z);
+  }
 }
-if(campusPoint.z>0.9 && campusPoint.z<5.65 && campusPoint.x>=40. && campusPoint.x<59.35 && campusPoint.y< -161. && campusPoint.x+campusPoint.y> -140.59){
-  float lamp=(style==49.||style==50.)?.19:.38+.32*max(0.,front.z);
-  totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.933,.851)*lamp;
+// 限定在室内范围，反弹光保持柔和，靠近墙脚、前后排接缝处逐渐变暗。
+if(campusPoint.x>=34. && campusPoint.x<64. && campusPoint.y< -134.8){
+  vec3 p=campusPoint;
+  if(p.x<50.94 && p.y>=-176.74 && p.y< -153.2 && p.z<8.19 && p.z>.08){
+    float h=p.z-.17-.822*clamp((-p.y-158.61)/12.72,0.,1.);
+    float base=smoothstep(.02,.71,h);
+    float wallDist=min(min(p.x-34.11,50.55-p.x),min(p.y+176.67,-153.33-p.y));
+    float corners=smoothstep(-.05,1.22,wallDist);
+    float edgeAO=n.z>.62?corners:base*smoothstep(-.035,.84,7.79-p.z);
+    roomShade=.61+.21*edgeAO;
+    float bounce=.10+.155*base+.078*max(0.,front.z);
+    if(style==56.||style==57.){
+      float cushion=smoothstep(.23,1.05,gridPos.z);
+      roomShade*=.60+.59*cushion;
+      bounce*=.52+.46*cushion;
+    }
+    if(style==60.)roomShade*=.81+.24*base;
+    if(style==61.||style==62.||style==63.){
+      float along=n.x>.5?p.y+155.1:p.x-42.39;
+      float lamps=.52+.48*cos(along*3.465);
+      bounce+=smoothstep(5.24,7.34,p.z)*lamps*.42;
+    }
+    if(style==64.)bounce=.055;
+    if(style==59.){
+      float aisle=abs(abs(p.x-42.391)-3.95);
+      float lane=1.-smoothstep(.16,.71,aisle);
+      float row=smoothstep(.21,.50,abs(fract((-p.y-159.138)/1.06+.5)-.5));
+      float openArea=max(lane,max(step(-158.21,p.y),step(p.y,-173.39)));
+      roomShade*=mix(.39+.33*row,.97,openArea);
+      bounce=.044+.139*openArea;
+    }
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.97,.977,1.)*bounce;
+  }else if(p.z>.106 && p.z<5.65 && p.x>=40. && p.x<59.35 && p.y< -143.12 && p.x+p.y> -140.59 && (p.y< -176.74 || p.x>=50.94)){
+    float floorLevel=.17+.822*clamp((-p.y-158.525)/2.13,0.,1.);
+    float wash=(.5+.5*cos(2.216*(p.y+167.26)))*smoothstep(2.1,5.26,p.z);
+    float outer=min(min(p.x-51.12,58.94-p.x),-143.60-p.y);
+    float floorAO=smoothstep(-.015,1.05,outer);
+    float sill=smoothstep(-.09,.73,p.z-floorLevel);
+    float ceiling=smoothstep(-.02,.88,5.29-p.z);
+    float edgeAO=n.z>.72?floorAO:sill*ceiling;
+    roomShade=mix(.48+.22*edgeAO,1.,1.-smoothstep(-181.3,-177.5,p.y));
+    float light=(style==49.||style==50.)?.074:.135+.327*wash+.077*max(0.,front.z);
+    light*=.71+.29*edgeAO;
+    light+=.177*(1.-smoothstep(0.,4.9,distance(p.xy,vec2(53.03,-143.4))))*(1.-night);
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.893,.784)*light;
+    if(n.z<.5)diffuseColor.rgb*=.72+.28*smoothstep(0.,.59,p.z-floorLevel);
+  }else if(p.x>57.69 && p.x<63.68 && p.y> -143.16 && p.z<20.48){
+    float edge=min(min(p.x-58.82,63.66-p.x),min(-134.93-p.y,p.y+143.10));
+    roomShade=.56+.24*smoothstep(-.18,.654,edge);
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(.97,.959,.915)*(.137+.088*max(0.,front.z));
+  }else if(p.x>51.02&&p.x<60.49&&p.y> -160.56&&p.y< -143.15&&p.z>5.9&&p.z<20.43){
+    float story=mod(p.z-5.915+.02,4.925);
+    float margin=min(min(p.x-51.04,59.39-p.x),min(p.y+160.4,-143.57-p.y));
+    float nearWall=smoothstep(-.06,.87,margin);
+    roomShade=.58+.26*(n.z>.64?nearWall:smoothstep(.0,.88,story)*smoothstep(.0,.72,4.73-story));
+    float lamps=.5+.5*cos((p.y+144.76)*2.277);
+    totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.963,.86)*(.12+.29*lamps*smoothstep(1.54,4.7,story));
+  }
 }
 if(style==7.){
   float varied=.91+.09*sin(2.9*campusPoint.z+campusPoint.x*3.)+.055*sin(4.*campusPoint.y+campusPoint.x*2.3);
@@ -308,9 +388,9 @@ normal=normalize(normal-offsetM/max(.000001,abs(determinantQ)));
 const finishLight=`
 #include <aomap_fragment>
 float ao=smoothstep(.0,1.,finish.r);
-reflectedLight.indirectDiffuse*=.11+.89*ao;
+reflectedLight.indirectDiffuse*=(.11+.89*ao)*roomShade;
 reflectedLight.indirectSpecular*=.21+.79*ao;
-reflectedLight.directDiffuse*=.86+.14*ao;
+reflectedLight.directDiffuse*=(.86+.14*ao)*roomShade;
 `
 const glints=`
 if(style==35. || style==9.){
@@ -350,7 +430,7 @@ if(style==35. || style==9.){
   }else outgoingLight=mix(outgoingLight,sky,.18*moisture*(.17+fresnel));
 }
 
-if((style==49.||style==50.) && n.z>.965 && abs(campusPoint.z-.994)<.028 && abs(reflectionZ-.994)<.004){
+if((style==49.||style==50.) && n.z>.965 && abs(campusPoint.z-reflectionZ)<.016 && (abs(reflectionZ-.994)<.004||abs(reflectionZ-.17)<.004)){
   vec4 h=reflectionVP*vec4(campusPoint,1.);
   vec2 st=h.xy/h.w*.5+.5;
   float inBounds=smoothstep(.0,.086,min(min(st.x,st.y),min(1.-st.x,1.-st.y)));
@@ -393,6 +473,7 @@ export function surfaces(u){
           #include <roughnessmap_fragment>
           roughnessFactor=clamp(finish.g+.048*(grain-1.),.065,1.);
           if(style==15.)roughnessFactor=.28;
+          if(style==51.)roughnessFactor=.157;
           if(style==49.||style==50.)roughnessFactor=clamp(.114+.023*(grain-1.),.08,.185);
           if(tex==1.)roughnessFactor=.55+.085*(grain-1.);
           if(style==35.||style==9.)roughnessFactor=.13;
