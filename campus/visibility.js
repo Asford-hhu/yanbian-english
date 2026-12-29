@@ -2,6 +2,7 @@ import * as T from './three.module.js'
 
 // 同一批里的窗、树和桌椅可相距数百米。保存每一件的实际边界，原矩阵只读。
 function limits(name){
+  if(name.startsWith('V09|林下'))return [false,0,42]
   const near=name.endsWith('|near')
   if(name.startsWith('VEG|')||name.startsWith('V05|植栽·')){
     if(name.startsWith('V05|'))return [near,/苏铁|竹丛/.test(name)?19:/蕨|阔叶/.test(name)?10:6,66]
@@ -17,6 +18,48 @@ function limits(name){
   if(name==='QY_DETAIL|树冠')return [false,0,49]
   if(name.endsWith('|草叶'))return [false,0,15]
   return [false,0,Infinity]
+}
+
+// 保留上次尚未被相机绘制的范围，避免反射和主画面交替时漏传。
+function updateSpan(buffer,first,last){
+  let lo=first*buffer.itemSize,hi=(last+1)*buffer.itemSize
+  for(const r of buffer.updateRanges){lo=Math.min(lo,r.start);hi=Math.max(hi,r.start+r.count)}
+  buffer.clearUpdateRanges()
+  buffer.addUpdateRange(lo,hi-lo)
+  buffer.needsUpdate=true
+}
+
+// 草叶和经过透明度裁切的树冠按深度写入。用末尾实例补空位，不移动其余整排。
+// state 的 0、1、2 分别指不在列表、上一帧保留、这一帧可见。
+export function stableFoliage(size,buffers,write){
+  const ids=[],state=new Uint8Array(size)
+  let previous=0
+  function keep(id){
+    if(state[id]===0)ids.push(id)
+    state[id]=2
+  }
+  function finish(){
+    let first=-1,last=-1
+    for(let i=0;i<ids.length;i++){
+      const old=ids[i]
+      while(i<ids.length&&state[ids[i]]===1){
+        state[ids[i]]=0
+        const tail=ids.pop()
+        if(i<ids.length)ids[i]=tail
+      }
+      if(i>=ids.length)break
+      const id=ids[i]
+      state[id]=1
+      if(i<previous&&old===id)continue
+      write(i,id)
+      if(first<0)first=i
+      last=i
+    }
+    if(first>=0)for(const a of buffers)updateSpan(a,first,last)
+    previous=ids.length
+    return previous
+  }
+  return {keep,finish}
 }
 
 export function visibility(){
@@ -47,7 +90,9 @@ export function visibility(){
     const [near,transition,reach]=limits(body.name)
     const ids=new Int32Array(poses.length).fill(-1)
     const regions=[region(poses.length),region(poses.length)]
-    batches.push({body,pane,poses,bounds,ids,near,transition,reach,origins,regions,
+    const grass=body.name.endsWith('|草叶')&&!pane?
+      stableFoliage(poses.length,[body.instanceMatrix],(slot,i)=>body.instanceMatrix.array.set(poses[i],slot*16)):null
+    batches.push({body,pane,poses,bounds,ids,near,transition,reach,origins,regions,grass,
       tree:body.name.startsWith('VEG|tree|'),seats:body.name.includes('绿面黄凳')})
   }
 
@@ -67,7 +112,7 @@ export function visibility(){
       body.visible=inView||!!shadowRadius&&body.castShadow
       if(pane)pane.visible=inView
     }
-    for(const {body,pane,poses,bounds,ids,near,transition,reach,tree,seats,origins,regions} of batches){
+    for(const {body,pane,poses,bounds,ids,near,transition,reach,tree,seats,origins,regions,grass} of batches){
       const radius=transition*scale
       const far=tree&&!mirror?(skyView?Infinity:Math.max(eye.z+118,reach*scale)):
         cut&&seats?Infinity:Math.min(range,reach*scale)
@@ -95,6 +140,7 @@ export function visibility(){
           ball.radius=bounds[off+3]
           if(!frustum.intersectsSphere(ball))continue
         }
+        if(grass){grass.keep(i);continue}
         if(ids[n]!==i){
           ids[n]=i
           body.instanceMatrix.array.set(poses[i],n*16)
@@ -102,18 +148,11 @@ export function visibility(){
         }
         n++
       }
+      if(grass)n=grass.finish()
       body.count=n
       body.visible=n>0
       if(pane){pane.count=n;pane.visible=n>0}
-      if(lastChanged>=first){
-        const m=body.instanceMatrix
-        let lo=first*m.itemSize,hi=(lastChanged+1)*m.itemSize
-        // Preserve not-yet-uploaded slots when a pass culls the mesh.
-        for(const r of m.updateRanges){lo=Math.min(lo,r.start);hi=Math.max(hi,r.start+r.count)}
-        m.clearUpdateRanges()
-        m.addUpdateRange(lo,hi-lo)
-        m.needsUpdate=true
-      }
+      if(lastChanged>=first)updateSpan(body.instanceMatrix,first,lastChanged)
     }
     return frustum
   }

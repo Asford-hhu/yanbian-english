@@ -1,5 +1,7 @@
+import {moveLeaves} from './breeze.js?rev=1202cc92bd'
 import * as T from './three.module.js'
-import {batch,seed8} from './gardens.js?rev=51b2fc9fa5'
+import {matureTree,grassClumps,treeForms,stemDetails} from './growth.js?rev=9ec8b371a4'
+import {batch,seed8} from './gardens.js?rev=bc8c4741f4'
 
 const TAU=Math.PI*2,cos=Math.cos,sin=Math.sin
 // 实景里这两列不是常绿香樟。在模型已有的树根处更换枝叶表现。
@@ -19,7 +21,7 @@ export function plantedMeshes(groups){
     }
     return row
   })
-  return {meshes,roots}
+  return {meshes:treeForms(meshes),roots}
 }
 
 // 一个图集里画十六种小枝。五瓣花、花蕊和复叶随枝梢分布，不使用整棵树的朝相机贴图。
@@ -32,8 +34,12 @@ function sprigs(){
     g.beginPath();g.moveTo(0,0)
     g.bezierCurveTo(l*.12,-w,l*.52,-w,l,0)
     g.bezierCurveTo(l*.42,w*.73,l*.14,w*.91,0,0);g.fill()
-    g.fillStyle='rgba(247,255,219,.126)'
+    g.fillStyle='rgba(247,255,219,.111)'
     g.beginPath();g.moveTo(0,0);g.bezierCurveTo(l*.12,-w,l*.52,-w,l,0);g.fill()
+    if(l>22){
+      g.strokeStyle='rgba(220,229,154,.25)';g.lineWidth=.72
+      g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(.32*l,-w*.079,.84*l,0);g.stroke()
+    }
     g.restore()
   }
   function flower(x,y,r,t){
@@ -47,28 +53,29 @@ function sprigs(){
     }
     g.fillStyle='#ffe69e';g.beginPath();g.arc(x,y,.117*r,0,TAU);g.fill()
   }
-  const green=['#385924','#72823b','#29441c','#47702e','#2c571f','#7e9139','#48672d']
-  const small=['#293e15','#405623','#60802c','#374920','#617329','#344422','#455520']
+  const green=['#294627','#687637','#183d21','#396032','#1e4724','#75823a','#345732']
+  const spring=['#869641','#697934','#b4b763','#5d7331','#788939','#465c25']
+  const small=['#22311b','#3c4b24','#567233','#2c421f','#58672c','#262e17','#4a5525']
   const wine=['#492a23','#402b25','#3b2726','#54342b','#322526','#3b381a']
   for(let t=0;t<16;t++){
     g.save();g.translate(t%4*512,Math.floor(t/4)*512)
     const flowering=t<4,hedge=t>=8&&t<12
-    const tones=t===12||t===13?wine:hedge?small:green
+    const tones=t===3?spring:t===12||t===13?wine:hedge?small:green
     g.beginPath();g.rect(6,6,500,500);g.clip()
     if(t===14){
       for(let i=0;i<220;i++)leaf(rnd()*480+15,470+rnd()*38,60+rnd()*347,6+14*rnd(),-1.57+(rnd()-.5)*1.57,pick(green))
       g.restore();continue
     }
-    const count=flowering?6:hedge?31:18
+    const count=flowering?6:hedge?37:24
     for(let j=0;j<count;j++){
       const a=j*2.4+rnd()*.89,r=(.34+.65*Math.sqrt(rnd()))*181
       const x=256+cos(a)*r,y=239+sin(a)*r
       const x0=232+rnd()*45,y0=flowering?369:293
       g.lineWidth=1.1+2.5*rnd();g.strokeStyle=flowering?'#503627':'#483923'
       g.beginPath();g.moveTo(x0,y0);g.quadraticCurveTo(x-30+rnd()*71,y+42,x,y);g.stroke()
-      const total=flowering?(t===3?15:8):hedge?35:23
+      const total=flowering?(t===3?26:8):hedge?38:39
       for(let k=0;k<total;k++){
-        const a=rnd()*TAU,b=rnd()*(flowering?43:68),l=(.55+rnd()*.6)*(hedge?35:55)
+        const a=rnd()*TAU,b=rnd()*(flowering?43:68),l=(.55+rnd()*.6)*(hedge?29:40)
         leaf(x+cos(a)*b,y+sin(a)*b,l,l*(.24+rnd()*.24),a+.46,pick(tones))
       }
       if(flowering)for(let k=0;k<(t===3?2:t===2?4:7);k++){
@@ -86,16 +93,20 @@ function sprigs(){
 function branchMaterial(u){
   const mat=new T.MeshLambertMaterial({map:sprigs(),side:T.DoubleSide,vertexColors:true,alphaTest:.29,alphaToCoverage:true})
   mat.onBeforeCompile=shader=>{
+    moveLeaves(shader,u,'sprig')
     shader.uniforms.wetness=u.wetness
     shader.uniforms.snowDepth=u.snowDepth
     shader.uniforms.night=u.night
-    shader.fragmentShader='uniform float wetness,snowDepth,night;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.uniforms.sunDir=u.sunDir
+    shader.fragmentShader='uniform vec3 sunDir; uniform float wetness,snowDepth,night;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       float brightness=dot(diffuseColor.rgb,vec3(.24,.64,.12));
       float top=smoothstep(.14,.86,fract(vMapUv.y*4.)+.43*brightness);
       float dust=top*snowDepth*(.29+.64*smoothstep(.039,.38,brightness));
       diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.22*wetness),vec3(.69,.79,.86),dust);
-      totalEmissiveRadiance+=diffuseColor.rgb*(.206-.158*night);
+      vec3 toEye=normalize(inverseTransformDirection(vViewPosition,viewMatrix));
+      float transmission=pow(max(.0,-dot(toEye,sunDir)),3.3);
+      totalEmissiveRadiance+=diffuseColor.rgb*(.133+.39*transmission*vec3(1.09,1.14,.72))*(1.-night*.87);
     `)
   }
   return mat
@@ -103,7 +114,7 @@ function branchMaterial(u){
 
 function foliage(scene,mat,name){
   const p=[],uv=[],tone=[],ix=[]
-  function spray([x,y,z],w,h,turn,tilt,tile,lum){
+  function spray([x,y,z],w,h,turn,tilt,tile,lum,hue=1){
     const u=(tile%4)*.25,v=(3-Math.floor(tile/4))*.25
     const n=p.length/3
     for(const [i,j] of [[0,0],[1,0],[1,1],[0,1]]){
@@ -111,7 +122,7 @@ function foliage(scene,mat,name){
       p.push(x+a*cos(turn)-b*sin(turn)*sin(tilt),y+a*sin(turn)+b*cos(turn)*sin(tilt),z+b*cos(tilt))
       uv.push(u+.002+i*.246,v+.002+j*.246)
       const k=lum*(.78+.33*j)
-      tone.push(k,k,k)
+      tone.push(k*hue,k,k*(2.-hue))
     }
     ix.push(n,n+1,n+2,n,n+2,n+3)
   }
@@ -129,7 +140,13 @@ function foliage(scene,mat,name){
   return {spray,add}
 }
 
-export function planting(scene,material,pal,u,roots){
+export function planting(scene,material,pal,u,{meshes,roots},space){
+  for(const [name,,,,poses] of meshes){
+    if(!name.startsWith('香樟')||!poses.length)continue
+    const twig=batch(scene,material,pal,'V09|林下'+name)
+    stemDetails(twig,Number(name.at(-1))%5)
+    twig.add(false,poses,space)
+  }
   const mat=branchMaterial(u),rnd=seed8(850519)
   const choose=n=>Math.floor(rnd()*n),r=(a,b)=>a+(b-a)*rnd()
   const polar=(p,a,d,h)=>[p[0]+cos(a)*d,p[1]+sin(a)*d,p[2]+h]
@@ -162,30 +179,61 @@ export function planting(scene,material,pal,u,roots){
     }
   }
   function agave(x,y,z,size){
-    for(let i=0;i<42;i++){
-      const a=i*2.4+rnd()*.32,base=[x,y,z],t=i/42
-      const mid=polar(base,a,size*(.13+.37*t),size*(.43-.19*t))
-      const tip=polar(base,a,size*(.29+.61*t),size*(1.16-1.04*t)*r(.73,1.07))
-      const l=polar(mid,a+1.57,size*.061,0),b=polar(mid,a-1.57,size*.061,0)
-      wood.use('leaf3',7,i%5===0?'#adac59':'#596828')
-      wood.tri(base,l,mid,.78);wood.tri(base,b,mid,.62);wood.tri(mid,l,tip,1.42);wood.tri(mid,b,tip)
+    // 从紧密叶心向外弯折，外圈老叶自然下垂。
+    const plant=seed8(Math.floor(1113*x+907*y))
+    for(let i=0;i<78;i++){
+      const a=i*2.4+plant()*.39,t=i/78
+      const start=polar([x,y,z],a,.142*size*t,0)
+      const span=size*(.27+.49*t)*(.76+.46*plant())
+      const high=size*(1.03-.52*t)*(.67+.38*plant())
+      const tilt=.39*(plant()-.5)
+      const width=size*(.017+.017*plant())
+      wood.use('leaf3',7,i%8===0?'#a19c46':t>.86?'#4c581e':i%2?'#6f7f29':'#495c1b')
+      let prev
+      for(let j=0;j<6;j++){
+        const k=j/5
+        const loc=polar(start,a+tilt*k,k*span,high*(k+.31*Math.sin(k*Math.PI))-.32*t*t*k*k*size)
+        const w=width*(.48+.61*Math.sin(k*3.14))*(1-k**6)
+        const u=polar(loc,a+1.57,w,-w*.32),v=polar(loc,a-1.57,w,-w*.34)
+        if(prev){
+          wood.quad(prev[0],u,loc,prev[1],.55+.47*k)
+          wood.quad(prev[1],loc,v,prev[2],.46+.28*k)
+        }
+        prev=[u,loc,v]
+      }
     }
   }
   function tree(x,y,z,h,w,kind='pink',brace=false){
+    if(kind==='green'){
+      matureTree(wood,green,x,y,z,h,w)
+      if(brace)stay(x,y,z,Math.min(1,h/5.9))
+      return
+    }
     const flowers=kind==='pink',dark=kind==='red',bare=kind==='bare'
     const root=[x,y,z],bend=r(0,TAU),s=h/5.9
+    const bloom=seed8(Math.round(x*2017)+Math.round(y*137))
+    const blush=flowers?.65+.59*bloom():1
+    const wide=flowers?.87+.27*bloom():1
+    const tilt=flowers?bloom()*.30-.14:0
     const base=polar(root,bend,s*r(.07,.24),h*r(.34,.413))
     const fork=polar(base,bend+.26,r(.052,.15),h*.16)
     const rad=s*(flowers?.097:.154)
     wood.use('trunk',0,dark?'#463628':'#514237')
     wood.shaft(root,base,rad,rad*.71,8);wood.shaft(base,fork,rad*.72,rad*.54,7)
-    const nr=flowers?13:bare?13:dark?12:16
+    if(flowers){
+      wood.shaft([x,y,z-.012],polar(root,bend,.017,.26),rad*1.42,rad*.91,8)
+      for(let i=0;i<5;i++){
+        const a=bend+i*2.4
+        wood.shaft([x,y,z+.094],polar(root,a,.18+.17*bloom(),-.018),rad*.61,.012,4)
+      }
+    }
+    const nr=flowers?13:bare?13:12
     for(let j=0;j<nr;j++){
       const a=j*2.4+r(-.34,.34)
       const t=j/nr
       const foot=base.map((v,i)=>v+(fork[i]-v)*t)
-      const reach=w*r(.59,1.06)*(1.-.58*t*t)*(1.+.15*cos(a*2+bend))
-      const end=polar(foot,a,reach,h*(.068+.328*t)*r(.72,dark?1.08:1.24))
+      const reach=w*wide*r(.59,1.06)*(1.-.58*t*t)*(1.+.15*cos(a*2+bend)+tilt*sin(a))
+      const end=polar(foot,a,reach,h*(.068+.328*t)*r(.72,dark?1.08:1.24)*(1.+tilt*cos(a)))
       const middle=polar(foot,a+r(-.47,.4),reach*.49,(end[2]-foot[2])*r(.29,.87))
       const joint=polar(foot,a+r(-.5,.5),reach*.22,(middle[2]-foot[2])*r(.37,.7))
       wood.use('bough',0,dark?'#453325':'#493627')
@@ -201,11 +249,11 @@ export function planting(scene,material,pal,u,roots){
         wood.shaft(tip,twig,rad*.059,.003,3)
         if(flowers||dark)wood.shaft(tip,polar(tip,az+1.95,len*.52,len*.28),rad*.053,.002,3)
         if(bare&&rnd()<.87)continue
-        const b=flowers?r(.46,.91)*s:dark?r(.46,.69)*w:r(.51,.78)*w
-        const tone=flowers?r(.93,1.36):r(.54,1.09)
-        const tile=flowers?(rnd()<(y< -122?.38:.16)?3:choose(3)):dark?12+choose(2):4+choose(4)
+        const b=flowers?r(.46,.91)*s*(.78+.25*blush):dark?r(.46,.69)*w:r(.51,.78)*w
+        const tone=flowers?r(1.01,1.5):r(.54,1.09)
+        const tile=flowers?(rnd()<(y< -122?.214:.70)?3:choose(3)):dark?12+choose(2):4+choose(4)
         green.spray(tip,b,b*r(.74,1.08),az,r(-.8,.71),tile,tone)
-        if(!bare)green.spray(twig,b*.89,b*.91,az+1.53,r(-.6,dark?.76:1.31),flowers?choose(4):tile,tone*.93)
+        if(!bare)green.spray(twig,b*.89,b*.91,az+1.53,r(-.6,dark?.76:1.31),flowers?(y> -122&&bloom()<.58?3:choose(4)):tile,tone*.93)
         // 红叶树的梢头横向张开，次枝间留有透空，避免侧看时只剩一条薄片。
         if(dark){
           const side=polar(branch,az+1.31,len*.63,len*.35)
@@ -216,7 +264,12 @@ export function planting(scene,material,pal,u,roots){
           if(k>1)green.spray(twig,b*.91,b*.84,az-.39,.33,25-tile,tone)
           if(k===0)green.spray(joint,b*1.23,b*.97,a+1.16,.21,tile,tone*.83)
         }
-        if(!flowers&&!bare&&!dark)green.spray(branch,b*1.18,b,a+1.22,1.31,tile,tone*.89)
+        if(flowers&&bloom()<blush*.45){
+          const bud=polar(tip,az+1.08,len*.39,len*(.43*bloom()-.16))
+          wood.shaft(tip,bud,rad*.057,.002,3)
+          const tile=y< -122?(bloom()<.64?2:0):(bloom()<.73?3:1)
+          green.spray(bud,b*.9,b*.71,az+1.13,bloom()-.42,tile,tone,1.02)
+        }
         if(flowers&&rnd()<.61)green.spray(branch,.72*s,.48*s,a+r(-1.4,1.4),r(-.4,.58),3,r(.66,1.21))
       }
     }
@@ -227,7 +280,11 @@ export function planting(scene,material,pal,u,roots){
       const q=[x+r(-dx,dx),y+r(-dy,dy),z+r(.0,.012)]
       const a=r(0,TAU),w=r(.013,.035),l=r(.031,.092)
       low.use('leaf0',7,pink?(rnd()<.5?'#ffcedf':'#f8dced'):(rnd()<.53?'#b78639':'#847139'))
-      low.quad(polar(q,a,l,.005),polar(q,a+1.57,w,.003),polar(q,a+3.14,l*.45,0),polar(q,a-1.57,w,.01))
+      const tip=polar(q,a,l,.005),tail=polar(q,a+3.14,l*.48,.002)
+      const left=polar(q,a+1.57,w*.72,.002),right=polar(q,a-1.57,w*.69,.001)
+      const mid=polar(q,a,l*.32,.004)
+      low.quad(tail,left,polar(mid,a+1.57,w*.63,.002),tip,.89)
+      low.quad(tip,polar(mid,a-1.57,w*.51,.001),right,tail,1.06)
     }
   }
   function verge(x,y,z,length,width,angle){
@@ -248,6 +305,7 @@ export function planting(scene,material,pal,u,roots){
       const h=4.92+m[10]*.97+r(-.51,.62)
       tree(x,y,side<0?.063:.01,h,r(1.93,2.47),'pink',rnd()<.28)
       scatter(x,y,side<0?.085:.019,2.71,1.67,86,true)
+      grassClumps(low,x,y,side<0?.074:.016,2.84,1.57,151,.078)
       for(let i=0;i<47;i++){
         const v=polar([x,y,side<0?.086:.015],i*2.39,Math.sqrt(rnd())*1.01,.058)
         green.spray(v,.47,.224,r(0,TAU),r(-.4,.7),14,r(.73,1.18))
@@ -261,7 +319,16 @@ export function planting(scene,material,pal,u,roots){
     finish()
   }
   region('景石 · 球灌木与叶丛')
-  for(let j=-2;j<=2;j++)shrub(1.36+j*2.01,-212.67,.15,r(.49,.61),r(.57,.66),.75)
+  for(let j=-2;j<=2;j++){
+    const x=1.36+j*2.01
+    shrub(x,-212.67,.15,r(.51,.64),r(.62,.73),.65)
+    grassClumps(low,x,-212.67,.15,.64,.53,68,.083)
+  }
+  grassClumps(low,1.36,-211.65,.15,5.93,2.69,4230,.041)
+  for(const s of [-1,1]){
+    grassClumps(low,1.36+s*4.86,-208.11,.15,1.17,1.79,420,.124)
+    grassClumps(low,s<0?-5.36:6.49,-204.42,.107,.93,.63,114,.135)
+  }
   for(const side of [-1,1]){
     agave(1.36+side*3.53,-209.72,.15,1.73)
     agave(1.36+side*4.13,-209.02,.15,1.16)
@@ -273,7 +340,7 @@ export function planting(scene,material,pal,u,roots){
   scatter(1.36,-212.35,.156,5.82,1.95,166)
   for(let i=0;i<641;i++){
     const x=1.36+r(-5.93,5.93),y=r(-214.28,-205.3)
-    green.spray([x,y,.171],r(.183,.294),r(.069,.113),rnd()*TAU,r(-.54,.44),14,1.23)
+    green.spray([x,y,.166],r(.165,.245),r(.048,.092),rnd()*TAU,r(-.54,.44),14,1.23)
   }
   finish()
   region('中轴 · 林下草丛')
@@ -283,6 +350,7 @@ export function planting(scene,material,pal,u,roots){
       shrub(x,y,.109,r(.74,1.17),r(1.03,1.51),r(.76,.99))
     }
     agave(side*3.42,-130.71,.115,.57)
+    grassClumps(low,side*4.85,-145.21,.109,1.74,16.48,1106,.052)
     stay(side*6.22,-136,.103,.86)
     stay(side*6.22,-142.26,.103,.94)
     verge(side*9.1,-145.26,.073,32.73,.92,1.57)
@@ -317,7 +385,7 @@ export function planting(scene,material,pal,u,roots){
   }
   verge(26.41,-113.86,.03,7.96,.94,0)
   verge(-24.83,-114.75,.03,6.41,.93,0)
-  tree(-25.21,-129.16,0,6.74,2.67,'red')
+  tree(-22.75,-129.16,0,6.74,2.67,'red')
   tree(-22.11,-113.46,0,6.27,2.15,'bare')
   tree(-24.29,-114.29,0,7.07,2.78,'green')
   for(let j=0;j<10;j++){
@@ -325,10 +393,12 @@ export function planting(scene,material,pal,u,roots){
     if(j%2===0)tree(x,-125.72,0,r(3.89,5.46),r(.97,1.72),'pink',j%4===0)
     else shrub(x,-125.64,.01,r(.53,.814),.77)
   }
-  for(const [x,y] of [[-25.9,-126.6],[-21.5,-128.2],[-25.2,-136.7],[-25.8,-144.9],[-25.8,-151.5],[-25.7,-160.6],[-25.2,-171.2],[-26.6,-179.6]]){
-    shrub(x,y,.01,.68,.87)
+  for(const [x,y] of [[-23.3,-126.6],[-21.5,-128.2],[-23.08,-136.7],[-22.95,-144.9],[-22.98,-151.5],[-22.87,-158.05],[-22.74,-171.2],[-22.68,-177.55]]){
+    shrub(x,y,0,.68,.87)
+    grassClumps(low,x,y,0,.58,.52,21,.092)
   }
-  for(const [x,y,dx,dy] of [[24,-132,5.3,4.43],[-23.4,-132.2,4.13,4.71],[31,-128.83,5.62,3.88]]){
+  for(const [x,y,dx,dy] of [[24,-132,5.3,4.43],[-21.17,-132.2,2.96,4.58],[31,-128.83,5.62,3.88]]){
+    grassClumps(low,x,y,.018,dx,dy,294,.071)
     scatter(x,y,.017,dx,dy,166)
     for(let j=0;j<210;j++)green.spray([x+r(-dx,dx),y+r(-dy,dy),.042],.31,.14,rnd()*TAU,r(-.53,.47),14,.91)
   }
@@ -344,12 +414,19 @@ export function planting(scene,material,pal,u,roots){
     low.use('grass');low.rect(x,y,.269,2.85,2.87)
     for(const side of [-1,1])verge(x,y+side*.945,.232,2.73,.72,0)
   }
+  // 球场两侧的绿带宽度不同。沿斜边逐株内移，给树撑和灌木低枝留出余量。
   for(let n=0;n<13;n++){
-    const y=-134.31-n*6.53
-    if(n%3===1)tree(-24.31,y,0,r(4.7,6.4),r(1.23,2.19),n%2?'green':'bare',true)
-    else shrub(-24.32,y,.03,.62,.67)
+    const sapling=n%3===1
+    const x=(sapling?-22.4:-22.58)+n*.068,y=-134.31-n*6.53
+    if(sapling)tree(x,y,0,r(4.7,6.4),r(1.23,2.19),n%2?'green':'bare',true)
+    else shrub(x,y,0,.62,.67)
+    grassClumps(low,x,y,0,.56,.61,24,.107)
   }
-  for(let i=0;i<9;i++)shrub(-69.71,-137.34-i*8.67,0,r(.69,1.04),r(.83,1.19))
+  for(let i=0;i<9;i++){
+    const x=-66.15,y=-137.34-i*8.67
+    shrub(x,y,0,r(.69,.84),r(.83,1.19))
+    grassClumps(low,x,y,0,.71,.64,32,.114)
+  }
   finish()
   region('外景 · 疏林')
   for(let i=0;i<33;i++){

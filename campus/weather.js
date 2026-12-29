@@ -1,3 +1,4 @@
+import {rooftop,roofRain,facadeFinish,eaveDrips} from './envelope.js?rev=7b50745373'
 import * as T from './three.module.js'
 
 // 顶视深度仅在 GPU 上生成。使用原场景的实心表面，树叶间允许部分降水穿过。
@@ -230,13 +231,14 @@ export function weatherLayer(scene,renderer,u){
   const group=new T.Group()
   const fall=particles(17400,flakes,u)
   const hits=particles(6400,splash,u)
-  group.add(fall,hits);group.visible=false
+  const drips=particles(2*42*42,particleCommon+eaveDrips,u)
+  group.add(fall,hits,drips);group.visible=false
   scene.add(group)
   let mask=null,mode=0
   group.setMode=i=>{
     mode=i
     group.visible=i>=3
-    hits.visible=i===3
+    hits.visible=drips.visible=i===3
     if(i===3)u.wetness.value=Math.max(.14,u.wetness.value)
     if(i===4)u.snowDepth.value=Math.max(.08,u.snowDepth.value)
   }
@@ -286,7 +288,8 @@ vec3 ringAt(vec2 p,float time,float footprint){
 `
 
 export const weatherFinish=`
-float puddle=0.,powder=0.,skyAccess=0.;
+float puddle=0.,powder=0.,skyAccess=0.,glisten=0.;
+vec3 glassFilm=vec3(0.);
 bool waterSurface=style==9.||style==35.;
 #ifdef QY_OPEN_WATER
 if(style==65.&&snowDepth>0.&&front.z>.32){
@@ -301,10 +304,26 @@ if((wetness>0.||snowDepth>0.)&&style<65.){
   bool softGround=tex==4.||tex==12.;
   bool hard=style==13.||tex==3.||tex==2.||tex==9.||tex==10.||tex==11.||
             (style>=30.&&style<=33.)||style==36.||style==46.||style==47.||style==48.;
-  bool sloped=tex==5.||style==53.;
-  bool collect=hard||softGround||leaves||sloped||tex==13.||tex==0.||tex==1.;
+  bool tiled=tex==5.;
+  bool roofTrim=style==26.;
+  bool sill=style==29.||style==27.;
+  bool trim=roofTrim||sill||style==28.||tiled;
+  bool brickWall=tex==1.;
+  bool glassPane=style==1.||style==2.||style==6.;
+  bool highGlass=(glassPane||style==3.)&&campusPoint.z>2.5;
+  bool sloped=tiled||roofTrim||style==53.;
+  bool collect=hard||softGround||leaves||sloped||sill||highGlass||tex==13.||tex==0.||brickWall;
   if(waterSurface||leaves||(front.z>.31&&collect)){
-    skyAccess=!waterSurface&&!leaves&&front.z>.89?edgeCover(campusPoint):exposed(campusPoint);
+    vec3 sampleP=campusPoint;
+    if(tiled||roofTrim||highGlass)sampleP.z+=.071;
+    skyAccess=!waterSurface&&!leaves&&front.z>.89?edgeCover(sampleP):exposed(sampleP);
+    if(sill&&front.z>.81&&skyAccess<.8){
+      // 窄窗台在大屋檐的投影下，只接少量斜吹进来的雨雪。
+      vec3 along=vec3(1.42,0.,.096);
+      float ex=max(exposed(campusPoint+along),exposed(campusPoint-along));
+      float ey=max(exposed(campusPoint+along.yxz),exposed(campusPoint-along.yxz));
+      skyAccess=max(skyAccess,.77*max(ex,ey));
+    }
     if(!waterSurface&&skyAccess>.0){
       vec2 worldUV=campusPoint.xy;
       float grainWet=textureLod(atlas,vec3(worldUV*.78,3.),.98).r;
@@ -326,26 +345,28 @@ if((wetness>0.||snowDepth>0.)&&style<65.){
         powder*=leaves?.59:scuff;
         vec3 frost=vec3(.76,.845,.928)*(.72+.29*grainWet+.27*flecks+.092*banking);
         frost*=mix(.93,1.025,flatness);
+        ${rooftop}
         diffuseColor.rgb=mix(diffuseColor.rgb,frost,powder);
-        heightM=mix(heightM,(grainWet-.4)*.0013+.0019*flecks+.009*banking,powder);
+        float iceLayer=(grainWet-.4)*.0013+.0019*flecks+.009*banking;
+        heightM=mix(heightM,iceLayer+(tiled?.52*heightM:0.),powder);
       }
       if(wetness>0.){
         float soak=skyAccess*wetness*(1.-powder)*cover;
-        float sealed=hard||sloped?1.:.47;
+        float sealed=hard||sloped||highGlass||sill?1.:.47;
         moisture=soak*(.6+.36*grainWet)*sealed;
-        if(hard&&!softGround&&front.z>.91&&campusPoint.z<6.){
+        ${roofRain}
+        if(hard&&!softGround&&front.z>.91){
           float terrain=textureLod(atlas,vec3(worldUV*.173,11.),1.65).r;
           float basin=.52*wearField(worldUV*vec2(.47,.68))+.31*terrain+.17*grainWet;
           float low=basin+.072*(grain-.92)+.026*wearField(worldUV*4.);
-          puddle=smoothstep(.456,.62,low+.12*(wetness-1.))*soak*flatness;
+          float basinEdge=campusPoint.z>6.?.378:.456;
+          puddle=smoothstep(basinEdge,.62,low+.12*(wetness-1.))*soak*flatness;
           heightM*=1.-.86*puddle;
         }
         diffuseColor.rgb*=1.-.36*moisture-.12*puddle;
       }
     }
-  }else if(wetness>.0&&front.z>-.15&&(tex==1.||tex==0.||tex==5.)){
-    float wallWet=wetness*exposed(campusPoint+front*.24);
-    diffuseColor.rgb*=1.-.085*wallWet;
+  ${facadeFinish}
   }
 }
 `
@@ -358,12 +379,21 @@ if(puddle>.001){
   vec2 crease=(viewMatrix*vec4(bead.xy,0.,0.)).xy;
   crease.y+=dot(viewRay.xy,bead.xy)*.72;
   vec2 bend=vec2(.011,-.021)*crease+vec2(.0011,.0027)*(grain-.96)*(1.-.52*puddle);
-  vec3 ray=reflect(-viewRay,vec3(0.,0.,1.));
+  vec3 filmNormal=vec3(0.,0.,1.);
+  if(campusPoint.z>6.&&rain>.0&&footprint<.065){
+    // 高处没有地面镜像。用命中波纹的法线扰动天空，叠加沿风移动的毛细波。
+    vec2 uvFilm=campusPoint.xy*1.23-clockT*wind*.124;
+    float ripple=textureLod(atlas,vec3(uvFilm,16.),1.65).r-.5;
+    vec2 wave=wind*ripple*.068+.225*bead.xy;
+    filmNormal=normalize(vec3(wave,1.));
+    glisten+=.166*bead.z*puddle;
+  }
+  vec3 ray=reflect(-viewRay,filmNormal);
   vec3 pool=outside(ray);
   if(abs(reflectionZ-campusPoint.z)<1.06)
     pool=sceneMirror(campusPoint,bend,pool,.0026+.002*(1.-puddle));
   float grazing=pow(1.-clamp(abs(viewRay.z),0.,1.),3.3);
-  float sheen=(.134+.62*grazing)*puddle;
+  float sheen=((campusPoint.z>6.?.195:.134)+.62*grazing)*puddle;
   outgoingLight=mix(outgoingLight,pool,sheen)+vec3(.049,.064,.08)*bead.z*puddle;
 }
 `

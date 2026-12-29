@@ -1,5 +1,9 @@
-import {finishHelpers,finishes} from './finishes.js?rev=0b30258a9e'
-import {coverCode,rainWaves,weatherFinish,wetLight} from './weather.js?rev=48ad56d15b'
+import {envelopeHelpers,facadeLight} from './envelope.js?rev=7b50745373'
+import {moveLeaves} from './breeze.js?rev=1202cc92bd'
+import {clayFace,tileFace,glassLight} from './facade.js?rev=334d54e9c8'
+import {relief} from './patina.js?rev=393dc7792b'
+import {finishHelpers,finishes} from './finishes.js?rev=baf26a5c25'
+import {coverCode,rainWaves,weatherFinish,wetLight} from './weather.js?rev=d1581b366f'
 import * as T from './three.module.js'
 import {mirrorCode,waterLight} from './reflections.js?rev=4f7a50e6e6'
 
@@ -17,6 +21,9 @@ export function paletteOf(data){
   return Object.entries(data.palette).map(([key,[hex,t,scale,k,r,m,style]])=>{
     const c=new T.Color('#'+(tones[key]||hex))
     if(/^ridge[0-2]$/.test(key))style=43+Number(key.at(-1))
+    if(key==='tileedge')style=26
+    if(key==='frame'||key==='oldframe')style=27
+    if(key==='white'||key==='ecru'||key==='stucco')style=28
     if(key==='coral'){t=1;scale=1.82;k=.28}
     return [...c.toArray(),t,scale,k,style,r,m]
   })
@@ -52,6 +59,10 @@ vec3 skyAt(vec3 ray){
       float veil=exp(-h*7.);
       sky=sky*vec3(.88,1.039,1.24)+vec3(.025,.076,.143);
       sky=mix(sky,vec3(.77,.83,.88),.31*veil);
+    }
+    if(skyMode>=3.){
+      vec3 haze=skyMode==4.?vec3(.753,.831,.905):vec3(.332,.429,.497);
+      sky=mix(sky,haze,.974*exp(-h*5.14));
     }
     if(skyMode==2.)sky*=mix(vec3(.88,.94,1.),vec3(.29,.36,.52),smoothstep(.0,.72,h));
   }
@@ -122,6 +133,9 @@ float courses(vec2 p,vec2 dims,float gap,out float patina){
   return max(mortar.x,mortar.y);
 }
 ${finishHelpers}
+#ifndef QY_FOLIAGE
+${envelopeHelpers}
+#endif
 `
 
 const surface=`
@@ -138,8 +152,10 @@ if(style>=30. && style<=32.){
   grain=1.9*(style==30.?texture2D(paverField,squareUV).r:(style==31.?texture2D(paverBand,squareUV).r:texture2D(paverHall,squareUV).r));
   diffuseColor.rgb*=mix(1.,grain,.66);
 }else if(tex>-.5){
-  grain=textureGrad(atlas,vec3(uv/tag.y,tex),uvDx/tag.y,uvDy/tag.y).r*2.318;
-  float amount=tex==1.?.17:tex==9.?.32:tag.z*.79;
+  // 砖缝单独计算，裁掉照片里重复的砌筑纹。只取原色的小尺度颗粒。
+  float density=tex==1.?5.3:1./tag.y;
+  grain=textureGrad(atlas,vec3(uv*density,tex==1.?11.:tex),uvDx*density,uvDy*density).r*2.318;
+  float amount=tex==1.?.245:tex==9.?.32:tag.z*.79;
   diffuseColor.rgb*=mix(1.,clamp(grain,.48,1.58),amount);
   if(tex==4. || tex==12.){
     float patchTone=texture(atlas,vec3(uv*.161,12.)).r;
@@ -187,16 +203,9 @@ if(style>=30. && style<=32.){
     diffuseColor.rgb*=seam*plank;
    }
 
+float roughDelta=0.;
 if(tex==1. && n.z<.36){
-  float stain;
-  vec2 faceXY=vec2(dot(campusPoint.xy,normalize(vec2(front.y,-front.x))),campusPoint.z);
-  float joint=courses(faceXY,vec2(.232,.062),.0052,stain);
-  float weathering=wearField(faceXY*vec2(3.3,.62));
-  float salt=pow(smoothstep(.58,.98,weathering),2.)*.13;
-  float mineral=grit(faceXY,118.);
-  diffuseColor.rgb*=(.885+.175*weathering+.21*stain+.12*mineral);
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.57,.493,.397),clamp(.73*joint+salt,.0,.93));
-  heightM=.0011*grain-.0048*joint+.0009*mineral;
+${clayFace}
 }else if(tex==9. || style==32.){
   float stain;
   float joint=courses(uv,vec2(.214,.107),.006,stain);
@@ -210,13 +219,7 @@ if(tex==1. && n.z<.36){
   diffuseColor.rgb*=(1.+.24*stain)*(1.-.44*joint);
   heightM=.0018*grain-.0047*joint;
 }else if(tex==5. && n.z>.50){
-  vec2 p=n.x>n.y?campusPoint.yx:campusPoint.xy;
-  vec2 tile=p/vec2(.236,.306);
-  vec2 aa=1.-smoothstep(vec2(.17),vec2(.9),fwidth(tile));
-  float line=pow(.5+.5*cos(6.2831853*tile.x),4.)*aa.x;
-  float over=aa.y*smoothstep(.39,.49,abs(fract(tile.y)-.5));
-  diffuseColor.rgb*=(.93+.135*line)*(1.-.23*over);
-  heightM=.023*line-.005*over;
+${tileFace}
 }else if((tex==2.||tex==11.||tex==0.||tex==3.)&&style!=15.){
   heightM=(tex==0.?.0016:.0042)*grain;
 }
@@ -300,6 +303,7 @@ if(tex==3.&&style==13.){
   }
 }
 ${finishes}
+${relief}
 // 限定在室内范围，反弹光保持柔和，靠近墙脚、前后排接缝处逐渐变暗。
 if(campusPoint.x>=34. && campusPoint.x<64. && campusPoint.y< -134.8){
   vec3 p=campusPoint;
@@ -374,8 +378,11 @@ if(style==65.){
 #endif
 if(style==7.){
   float varied=.91+.09*sin(2.9*campusPoint.z+campusPoint.x*3.)+.055*sin(4.*campusPoint.y+campusPoint.x*2.3);
-  diffuseColor.rgb*=varied;
-  totalEmissiveRadiance+=diffuseColor.rgb*(1.-night)*(.096+.29*max(0.,-dot(front,sunDir)));
+  float hue=patina8(campusPoint.xy*.044)-.48;
+  float lit=smoothstep(.08,5.5,campusPoint.z);
+  diffuseColor.rgb*=varied*vec3(.87+.57*hue,.92+.23*hue,1.03-.35*hue)*(.85+.22*lit);
+  float back=pow(max(0.,-dot(viewRay,sunDir)),3.)*lit;
+  totalEmissiveRadiance+=diffuseColor.rgb*(1.-night)*(.088+.19*max(0.,-dot(front,sunDir))+.47*back*vec3(1.14,1.07,.71));
 }
 #ifndef QY_FOLIAGE
 if(style==4.||style==5.||style==10.) totalEmissiveRadiance+=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));
@@ -441,19 +448,14 @@ if(style==2. || style==6. || style==1. || style==3. || moisture>.0){
   float fresnel=pow(1.-min(1.,abs(dot(viewRay,wnormal))),3.5);
   vec3 sky=outside(ray);
   if(style==1. || style==2. || style==6.){
-    vec3 coating=vec3(.55,.74,.81);
-    outgoingLight=mix(outgoingLight,sky*coating,.12+.48*fresnel);
-    if(style==1.){
-      float tower=step(diffuseColor.r,.046);
-      diffuseColor.a=clamp(opacity+fresnel*.44+.37*tower,.27,.86);
-      outgoingLight=mix(outgoingLight,outgoingLight*vec3(.40,.68,.93),tower);
-    }
+${glassLight}
   }else if(style==3.){
     outgoingLight+=sky*diffuseColor.rgb*(.32+.2*fresnel)*finish.b;
-  }else outgoingLight=mix(outgoingLight,sky,.226*moisture*(.17+fresnel));
+  }else outgoingLight=mix(outgoingLight,sky,(tex==1.?.134:.226)*moisture*(.17+fresnel));
 }
 
 ${wetLight}
+${facadeLight}
 if((style==49.||style==50.) && n.z>.965 && abs(campusPoint.z-reflectionZ)<.016 && (abs(reflectionZ-.994)<.004||abs(reflectionZ-.17)<.004)){
   float f=pow(1.-abs(viewRay.z),3.);
   vec3 reflected=sceneMirror(campusPoint,vec2(0.),outgoingLight,.00208);
@@ -496,6 +498,7 @@ export function surfaces(u){
           worldP=instanceMatrix*worldP;
         #endif
         campusPoint=(modelMatrix*worldP).xyz;`)
+      if(mat===foliage)moveLeaves(shader,u,'tree')
       shader.fragmentShader=varying+shared+shader.fragmentShader
         .replace('#include <color_fragment>',surface)
         .replace('#include <roughnessmap_fragment>',`
@@ -506,6 +509,9 @@ export function surfaces(u){
           if(style==49.||style==50.)roughnessFactor=clamp(.114+.023*(grain-1.),.08,.185);
           if(tex==1.)roughnessFactor=.55+.085*(grain-1.);
           if(style==35.||style==9.)roughnessFactor=.13;
+          #ifndef QY_FOLIAGE
+          roughnessFactor=clamp(roughnessFactor+roughDelta,.06,1.);
+          #endif
           roughnessFactor=mix(roughnessFactor,.18,moisture);
           roughnessFactor=mix(roughnessFactor,.079,puddle);
           roughnessFactor=mix(roughnessFactor,.93,powder);`)
@@ -551,6 +557,13 @@ export function groundLight(data){
     if(!/^VEG\|tree.*near$|^QY_DETAIL\|树冠/.test(key))continue
     for(const m of instances)spot(m[12],m[13],2.28,'#002500db')
   }
+  // 近地阴影烘到现有光照纹理，叶片投影仍由太阳深度贴图决定。
+  for(let i=-2;i<=2;i++){
+    spot(1.36+i*2.01,-212.67,.91,'#001600ed')
+    spot(1.36+i*2.01,-212.67,.39,'#000c00fa')
+  }
+  for(const x of [-5.36,6.49])spot(x,-204.42,1.37,'#001900e8')
+  for(let j=-7;j<=7;j++)spot(1.36+.42*j,-209.18,1.46,'#00190090')
   for(let j=0;j<14;j++){
     const y=-136-j*5.5
     spot(-3.7,y,1.59,'#001a009e');spot(3.7,y,1.59,'#001a009e')

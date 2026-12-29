@@ -1,5 +1,7 @@
-// 附加四层灰度图。与原材料共用数组和 mipmap，远处不采样亚像素砖缝。
-export function detailAtlas(ctx,texels,size){
+import {treeLight} from './facade.js?rev=334d54e9c8'
+
+// 附加六层灰度图。与原材料共用数组和 mipmap，远处不采样亚像素砖缝。
+export function detailAtlas(ctx,texels,size,data){
   const start=size*size
   const write=layer=>{
     const p=ctx.getImageData(0,0,size,size).data
@@ -60,6 +62,23 @@ export function detailAtlas(ctx,texels,size){
     ctx.lineTo(x-1.7*Math.sin(a),y+1.7*Math.cos(a));ctx.fill()
   }
   write(17)
+  // 俯看的短草纤维。明暗成对并跨接纹理边界，倾斜观察时自动使用较低频率。
+  ctx.fillStyle='#6f6f6f';ctx.fillRect(0,0,size,size)
+  for(let i=0;i<34500;i++){
+    const x=rnd()*size,y=rnd()*size,theta=2.89*rnd()+.51*Math.sin(y*.07)
+    const length=2.1+rnd()*9.1
+    const u=length*Math.cos(theta),v=length*Math.sin(theta)
+    ctx.fillStyle=gray(33+Math.floor(rnd()*196))
+    for(const a of x<12?[x,x+size]:x>size-12?[x,x-size]:[x]){
+      for(const b of y<12?[y,y+size]:y>size-12?[y,y-size]:[y]){
+        ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a+u,b+v)
+        ctx.lineTo(a+.24*u-1.86*v/length,b+.24*v+1.86*u/length);ctx.fill()
+      }
+    }
+  }
+  write(18)
+  treeLight(ctx,data,size)
+  write(19)
 }
 
 export const finishHelpers=`
@@ -163,11 +182,11 @@ if((style==16.||style==17.||style==18.||style==21.||style==22.) && n.z>.82){
       diffuseColor.rgb=slabs8(p,vec2(.52,.37),pink,blotch,heightM);
       if(p.y< -215.59)diffuseColor.rgb*=1.-straightGrid(p,vec2(.105,4.),.006)*.64;
     }else if(x<mix(7.21,5.98,smoothstep(205.0,209.,-p.y))){
-      float blade=texture(atlas,vec3(p*.67,17.)).r;
+      float blade=texture(atlas,vec3(p*.94,18.)).r;
       float grass=texture(atlas,vec3(p*.32,4.)).r;
-      float thin=smoothstep(.68,.98,blotch+.18*smoothstep(5.43,6.,x));
-      diffuseColor.rgb=mix(vec3(.058,.102,.016),vec3(.214,.128,.052),thin)*(.27+blade+.66*grass)*(.62+.77*patina8(p*.087));
-      heightM=.008*blade;
+      float thin=smoothstep(.68,.974,blotch+.25*smoothstep(5.27,6.,x)+.116*smoothstep(213.9,214.4,-p.y)+.21*(blade-.41));
+      diffuseColor.rgb=mix(vec3(.058,.102,.016),vec3(.214,.128,.052),thin)*(.025+1.39*blade+.91*grass)*(.61+.81*patina8(p*.087));
+      heightM=.003*blade+.002*grass;
     }else diffuseColor.rgb=brick8(p,vec3(.295,.213,.113),blotch,heightM);
   }else if(style==21.){
     float level;
@@ -199,7 +218,7 @@ if((style==16.||style==17.||style==18.||style==21.||style==22.) && n.z>.82){
   float gap=step(.18,abs(x-4.));
   if(x<4.)x+=.18;else x-=.18;
   float etch=writing8(vec2(x,(1.85-campusPoint.z)/.681),0.)*step(site.y,-209.37)*gap;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.548,.021,.009)*(.7+.56*fine),etch);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.438,.019,.009)*(.68+.51*fine),etch);
   diffuseColor.rgb*=.47+.53*smoothstep(.08,.69,campusPoint.z);
   heightM=.006*coarse+.0013*mid+.00064*fine+.001*grain-.0013*fissure-.001*etch;
 }else if(style==20.){

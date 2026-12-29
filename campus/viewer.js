@@ -1,14 +1,16 @@
-import {planting,plantedMeshes} from './planting.js?rev=3c5ef5a457'
-import {detailAtlas} from './finishes.js?rev=0b30258a9e'
-import {gardenFinish} from './gardens.js?rev=51b2fc9fa5'
-import {weatherLayer,weatherInputs} from './weather.js?rev=48ad56d15b'
-import {visibility} from './visibility.js?rev=e8701c754c'
+import {markSills} from './facade.js?rev=334d54e9c8'
+import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
+import {planting,plantedMeshes} from './planting.js?rev=ed3b00f94a'
+import {detailAtlas} from './finishes.js?rev=baf26a5c25'
+import {gardenFinish} from './gardens.js?rev=bc8c4741f4'
+import {weatherLayer,weatherInputs} from './weather.js?rev=d1581b366f'
+import {visibility} from './visibility.js?rev=b51d1d1e6a'
 import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
 import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
-import {canopy} from './canopy.js?rev=a813b03c03'
+import {canopy} from './canopy.js?rev=eb75d04781'
 import {waterView,reflectionInputs} from './reflections.js?rev=4f7a50e6e6'
 import {cascadeGeometry,makeFilm,springMist} from './cascade.js?rev=992400fd7d'
-import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=94fb5ca74b'
+import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=e6639f6371'
 import * as T from './three.module.js'
 import {route as square,south,north,gallery,upper,west,east,garden,staffWay,hall,exit,fromGate,gym,teaching,bridgeA,bridgeB,bridgeC,terrace,circuit,backstage} from './routes.js?rev=6a4e2411'
 import {world} from './walk.js?rev=7f76e64d'
@@ -60,7 +62,26 @@ async function start(){
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
  const physics=world(data)
- if(data.decorativeStone){const {addStoneInscription}=await import('./stone_art.js?rev=7f76e64d');await addStoneInscription(T,scene,data.decorativeStone)}
+ if(data.decorativeStone){
+   const {addStoneInscription}=await import('./stone_art.js?rev=7f76e64d')
+   const art=await addStoneInscription(T,scene,data.decorativeStone)
+   // 景石可能先出现在倒影里。加载时准备线性反射与屏幕两套程序，避免首次转身才上传整组贴图。
+   const linear=new T.WebGLRenderTarget(1,1)
+   const prevTarget=renderer.getRenderTarget()
+   try{
+     renderer.setRenderTarget(linear)
+     renderer.compile(art,cam,scene)
+   }finally{
+     renderer.setRenderTarget(prevTarget)
+     linear.dispose()
+   }
+   const stoneMaterials=renderer.compile(art,cam,scene)
+   // 本包的 Three.js 在首次读取 uniform 时才完成链接检查。
+   for(const program of renderer.info.programs)program.getUniforms()
+   for(const mat of stoneMaterials){
+     for(const map of [mat.map,mat.normalMap,mat.roughnessMap])if(map)renderer.initTexture(map)
+   }
+ }
  $('progress').textContent='正在构建连廊、窗格和梁柱…'
  const loader=new T.TextureLoader()
  const [maps,paverMaps]=await Promise.all([
@@ -69,7 +90,7 @@ async function start(){
  ])
  for(const t of paverMaps){t.wrapS=t.wrapT=T.RepeatWrapping;t.flipY=false;t.colorSpace=T.NoColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());}
  if(maps.length!==14)throw Error('材质库与场景版本不一致')
-  const size=512,texels=new Uint8Array(size*size*(maps.length+4))
+  const size=512,texels=new Uint8Array(size*size*(maps.length+6))
  const c=document.createElement('canvas')
  c.width=c.height=size
  const ctx=c.getContext('2d',{willReadFrequently:true})
@@ -79,8 +100,8 @@ async function start(){
   for(let j=0;j<size*size;j++)texels[j+i*size*size]=Math.min(255,110*Math.pow((rgba[4*j]*.25+rgba[4*j+1]*.65+rgba[4*j+2]*.1)/255,2.2)/data.means[i])
   m.dispose()
  })
- detailAtlas(ctx,texels,size)
-  const atlas=new T.DataArrayTexture(texels,size,size,maps.length+4)
+ detailAtlas(ctx,texels,size,data)
+  const atlas=new T.DataArrayTexture(texels,size,size,maps.length+6)
  atlas.format=T.RedFormat
  atlas.wrapS=atlas.wrapT=T.RepeatWrapping
  atlas.minFilter=T.LinearMipMapLinearFilter
@@ -139,8 +160,11 @@ async function start(){
  const matrix=new T.Matrix4()
  $('progress').textContent='正在铺设园路、处理光影…'
  const planted=plantedMeshes(data.meshes)
+ const nearLeaves=nearbyFoliage(T,data.meshes)
+ let breezeVisible=false
  for(const [name,off,count,len,instances] of planted.meshes){
   if(!instances.length)continue
+  const windowTrim=name.startsWith('班窗')||name.includes('窗台')
   const isTowerGlass=name.includes('透明梯塔玻璃')
   const geo=new T.BufferGeometry()
   const buffer=outdoor.has(name)?landscape:extra.has(name)?detail:bin
@@ -157,6 +181,7 @@ async function start(){
     properties[i*3]=occlusion?occlusion[i]:255
     properties[i*3+1]=Math.round(255*p[7])
     properties[i*3+2]=Math.round(255*p[8])
+    if(windowTrim&&p[6]===28)tags[i*4+3]=29
     if(isTowerGlass||ids[i]===paneId){
       tags[i*4+3]=1
       colors.set(isTowerGlass?[8,25,38]:[29,58,67],3*i)
@@ -253,6 +278,7 @@ async function start(){
     scene.add(mesh)
   }
   if(panes.length){
+    if(windowTrim)markSills(panes,xyz,tags)
     const glassGeo=new T.BufferGeometry()
     for(const key of ['position','normal','color','info','surfaceData'])glassGeo.setAttribute(key,geo.getAttribute(key))
     glassGeo.setIndex(new T.BufferAttribute(new Uint32Array(panes),1))
@@ -280,7 +306,7 @@ async function start(){
   }
  }
  gardenFinish(scene,material,materials)
- const branch=planting(scene,material,materials,uniforms,planted.roots)
+ const branch=planting(scene,material,materials,uniforms,planted,space)
  const dome=new T.Mesh(new T.SphereGeometry(1190,56,32),skyMaterial(uniforms))
  dome.rotation.x=Math.PI/2
  dome.renderOrder=3
@@ -336,6 +362,7 @@ async function start(){
    const casting=renderer.shadowMap.needsUpdate?shadowReach:0
    const cut=renderer.localClippingEnabled
    const frustum=space.select(view,pos,high,cut,casting,mirror&&!casting)
+   if(view===cam)breezeVisible=!cut&&!easy.matches&&nearLeaves(frustum,pos)
    leaves(pos,$('sky').selectedIndex,high,cut,frustum,casting,mirror&&!casting)
  }
  function refresh(){
@@ -676,14 +703,13 @@ async function start(){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)}
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.k)
  }
- // 保留 V06 的静止/运动像素预算。手势开始时仅改变绘制区，不销毁多重采样缓冲区。
- let slow=0,cap=1500
+ // 沿用两档的原生静止和运动尺寸。短时长帧不再永久降低高清档的运动分辨率。
  canvas.style.transformOrigin='left bottom'
  canvas.style.willChange='transform'
  function pixelBudget(){
    const side=Math.max(1,innerWidth,innerHeight)
    const full=Math.min(devicePixelRatio,high?1.7:1.1,(high?2140:1230)/side)
-   const ratio=travelling?Math.min(full,(high?cap:960)/side):full
+   const ratio=travelling?Math.min(full,(high?1500:960)/side):full
    const width=Math.max(1,Math.floor(innerWidth*full)),height=Math.max(1,Math.floor(innerHeight*full))
    if(canvas.width!==width||canvas.height!==height)renderer.setDrawingBufferSize(width,height,1)
    const w=Math.max(1,Math.floor(innerWidth*ratio+1e-7)),h=Math.max(1,Math.floor(innerHeight*ratio+1e-7))
@@ -790,15 +816,10 @@ async function start(){
   }
   if(moving){
     lastInput=t;dirty=true
-    if(high&&travelling&&elapsed>0){
-      slow=elapsed>.022?Math.min(6,slow+1):Math.max(0,slow-1)
-      if(slow===6&&cap>1180){cap=1180;pixelBudget()}
-    }
   }
   const active=t-lastInput<195
   if(active!==travelling){
     travelling=active
-    slow=0
     if(!active)resetMirror=true
     pixelBudget();dirty=true
   }
@@ -820,7 +841,7 @@ async function start(){
   if(!dirty){
     // 停步后仍可见的水流和降水统一按 60 Hz 上限刷新。没有动态内容时保持休眠。
     const due=t-springFlowLast>=1000/60-1.5
-    if(due&&(wetAnimation||poolView.moving||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
+    if(due&&(wetAnimation||poolView.moving||breezeVisible||springFlowVisible(cam,renderer.domElement.clientHeight)))springFlowDraw(t)
     return
   }
   const near=pos.z>37?.92:pos.z>9?.31:fly?.115:.075
@@ -832,6 +853,7 @@ async function start(){
   if(pose.roll)cam.rotateZ(pose.roll)
   dome.position.copy(cam.position)
   if(last.distanceTo(pos)>(pos.z>40?23:12))refresh()
+  springFlowClock.value=Math.max(0,(t-springFlowEpoch)*.001)
   weather.capture(prepare,high)
   poolView.update(t,high,resetMirror,travelling,prepare,foot)
   resetMirror=false

@@ -50,7 +50,7 @@ export function batch(scene,material,palette,name){
       quad(l,L,H,h);l=L;h=H
     }
   }
-  function add(shadow=false){
+  function add(shadow=false,poses=null,space=null){
     if(!idx.length)return
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(coords,3))
@@ -58,9 +58,10 @@ export function batch(scene,material,palette,name){
     g.setAttribute('info',new T.Float32BufferAttribute(tags,4))
     g.setAttribute('surfaceData',new T.Float32BufferAttribute(finish,3))
     g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere()
-    const m=new T.Mesh(g,material)
+    const m=poses?new T.InstancedMesh(g,material,poses.length):new T.Mesh(g,material)
     m.name=name;m.matrixAutoUpdate=false
     m.castShadow=shadow;m.receiveShadow=true
+    if(poses)space.add(m,null,poses)
     scene.add(m)
     return m
   }

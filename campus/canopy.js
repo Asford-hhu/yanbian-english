@@ -1,3 +1,5 @@
+import {stableFoliage} from './visibility.js?rev=b51d1d1e6a'
+import {moveLeaves} from './breeze.js?rev=1202cc92bd'
 import * as T from './three.module.js'
 
 // 远景使用母版枝叶的三张透明渲染。树干、近处枝条和草叶保留几何体。
@@ -9,13 +11,16 @@ export async function canopy(scene,loader,data,section,u){
   const add=(x,y,z,w,h,belt=false)=>{
     const bucket=sets[Math.floor(random()*3)]
     const t=random()*Math.PI
-    const hue=.686+random()*.32
-    const light=belt?new T.Color(.76*hue,.83*hue,.81*hue):new T.Color(hue,hue+.04,hue*.97)
+    const hue=.624+random()*.427
+    const warmth=.94+.129*Math.sin(.46*x+.15*y)+.066*Math.sin(1.3*y)
+    const light=belt?new T.Color(.76*hue,.83*hue,.81*hue):new T.Color(hue*warmth,hue+.052,hue*(1.89-warmth))
     const center=new T.Vector3(x,y,z)
+    const lean=.16*Math.sin(x*7.17+y*1.93)
+    const aspect=1.+.147*Math.cos(y*.59-x*.28)
     for(let i=0;i<(belt?2:3);i++){
-      const slope=i===2?.25:1.18+random()*.64
+      const slope=i===2?.25+lean:1.18+random()*.64+lean
       const rot=new T.Quaternion().setFromEuler(new T.Euler(slope,0,t+i*1.57,'ZXY'))
-      const scale=new T.Vector3(w,i===2?w*.95:h,1)
+      const scale=new T.Vector3(w*aspect,(i===2?w*.95:h)*(1.46-.46*aspect),1)
       bucket.push([new T.Matrix4().compose(center,rot,scale),light,belt])
     }
   }
@@ -60,6 +65,7 @@ export async function canopy(scene,loader,data,section,u){
     const mat=new T.MeshBasicMaterial({map,alphaTest:.36,depthWrite:true,side:T.DoubleSide,alphaToCoverage:true})
     // 沿叶簇的受光边缘托雪，透空区域仍由原始叶片的透明度裁切。
     mat.onBeforeCompile=shader=>{
+      moveLeaves(shader,u,'far')
       shader.uniforms.snowDepth=u.snowDepth
       shader.uniforms.wetness=u.wetness
       // 俯视时按叶片本身的明暗托雪，减弱交叉叶片的竖向分界。
@@ -107,9 +113,8 @@ export async function canopy(scene,loader,data,section,u){
   backdrop.scale.set(9.67,6.85,1)
   backdrop.name='校荫 · 远景屋瓦';scene.add(backdrop)
   const ball=new T.Sphere()
-  const last=sets.map(s=>new Int32Array(s.length).fill(-1))
   // 静态枝叶的中心、包围半径及背景密度只需计算一次。
-  const views=sets.map(list=>{
+  const views=sets.map((list,i)=>{
     const bounds=new Float64Array(list.length*4)
     const full=[],light=[],reflected=[]
     for(let j=0;j<list.length;j++){
@@ -121,7 +126,12 @@ export async function canopy(scene,loader,data,section,u){
       if(!belt||j%3!==2)full.push(j)
       if(!belt||j%3===0)light.push(j)
     }
-    return {bounds,full,light,reflected}
+    const m=meshes[i]
+    const slots=stableFoliage(list.length,[m.instanceMatrix,m.instanceColor],(slot,id)=>{
+      m.setMatrixAt(slot,list[id][0])
+      m.setColorAt(slot,list[id][1])
+    })
+    return {bounds,full,light,reflected,slots}
   })
   return (pos,mode,high,cut,frustum,shadowRadius,mirror)=>{
     backdrop.visible=!cut&&!mirror&&pos.x> -155&&pos.z<32
@@ -132,10 +142,9 @@ export async function canopy(scene,loader,data,section,u){
     meshes.forEach((m,i)=>{
       m.visible=!cut
       if(cut)return
-      let count=0,first=sets[i].length,lastChanged=-1
       const list=sets[i]
       const reach=mirror?85:Math.max(235,pos.z+184)
-      const {bounds,full,light,reflected}=views[i]
+      const {bounds,full,light,reflected,slots}=views[i]
       const indices=mirror?reflected:high?full:light
       for(let n=0;n<indices.length;n++){
         const j=indices[n],k=4*j
@@ -147,28 +156,12 @@ export async function canopy(scene,loader,data,section,u){
           ball.radius=bounds[k+3]
           if(!frustum.intersectsSphere(ball))continue
         }
-        if(last[i][count]!==j){
-          last[i][count]=j
-          m.setMatrixAt(count,list[j][0])
-          m.setColorAt(count,list[j][1])
-          first=Math.min(first,count);lastChanged=count
-        }
-        count++
+        slots.keep(j)
       }
       m.material.color.set([0xffffff,0x9697b9,0x424e72,0xb1baca,0xc2cfd4][mode])
-      m.count=count
-      m.visible=count>0
+      m.count=slots.finish()
+      m.visible=m.count>0
       m.castShadow=high&&pos.z<127
-      if(lastChanged>=first){
-        for(const buffer of [m.instanceMatrix,m.instanceColor]){
-          let lo=first*buffer.itemSize,hi=(lastChanged+1)*buffer.itemSize
-          // Keep pending uploads bounded without dropping any changed slot.
-          for(const r of buffer.updateRanges){lo=Math.min(lo,r.start);hi=Math.max(hi,r.start+r.count)}
-          buffer.clearUpdateRanges()
-          buffer.addUpdateRange(lo,hi-lo)
-          buffer.needsUpdate=true
-        }
-      }
     })
   }
 }
