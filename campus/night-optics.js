@@ -2,6 +2,82 @@
 /* Generic indoor-lighting adapter. All samples are supplied by the already loaded application.
    No places, coordinates, plans, routes or new fixtures are stored here. */
 import * as T from './three.module.js';
+import {collectRooms,bakeRooms,lightShader} from './room-light.js?rev=aad9db78b7';
+// Render nearby opaque groups first so they can reject hidden fragments early.
+// Retain the viewer's explicit order and the native transparent-glass sort.
+function opaqueOrder(a,b){
+  return a.groupOrder-b.groupOrder || a.renderOrder-b.renderOrder ||
+    Math.floor(750*a.z)-Math.floor(750*b.z) ||
+    a.material.id-b.material.id || a.z-b.z || a.id-b.id
+}
+// A single-mesh leaf material may enter the reflection before the main view.
+// Link its linear-output variant once after the initial draw, outside any render pass.
+function prepareLeaves(renderer,scene,camera,foliage){
+  const leaf=scene.children.find(o=>o.isMesh&&!o.isInstancedMesh&&o.material===foliage)
+  if(!leaf)return
+  queueMicrotask(()=>{
+    const prior=renderer.getRenderTarget()
+    const probe=new T.WebGLRenderTarget(1,1)
+    try{
+      renderer.setRenderTarget(probe)
+      renderer.compile(leaf,camera,scene)
+      for(const program of renderer.info.programs)program.getUniforms()
+    }finally{
+      renderer.setRenderTarget(prior)
+      probe.dispose()
+    }
+  })
+}
+// Bound GPU work in flight on the main canvas only. Selection, camera motion,
+// simulation, render size, mirror updates and offscreen passes stay at native cadence.
+// While three submissions are outstanding, keep the latest camera instead of a FIFO.
+function paceCanvas(renderer,scene,night){
+  const gl=renderer.getContext()
+  if(!gl.fenceSync||!gl.clientWaitSync)return
+  const render=renderer.render
+  const waiting=[]
+  let retry=0,last=-Infinity,earlier=-Infinity
+  function busy(){
+    while(waiting.length){
+      const state=gl.clientWaitSync(waiting[0],0,0)
+      if(state===gl.TIMEOUT_EXPIRED)return waiting.length>=3
+      gl.deleteSync(waiting.shift())
+    }
+    return false
+  }
+  renderer.render=function(world,camera){
+    if(world!==scene||renderer.getRenderTarget()||!camera.isPerspectiveCamera)
+      return render.call(renderer,world,camera)
+    if(retry){cancelAnimationFrame(retry);retry=0}
+    const now=performance.now()
+    const backedUp=busy()
+    // With the night lighting active a delayed frame can be followed by
+    // two rapid submissions. Space the third only while both are still pending.
+    const burst=night.value>.95&&waiting.length===2&&now-earlier>27&&now-last<13
+    if((backedUp&&now-last<58)||burst){
+      // The next live request supersedes this callback. If motion has stopped,
+      // the retry still presents the last camera once the GPU is ready.
+      retry=requestAnimationFrame(()=>{
+        retry=0
+        renderer.render(world,camera)
+      })
+      return
+    }
+    earlier=last
+    last=now
+    const out=render.call(renderer,world,camera)
+    const done=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+    if(done){waiting.push(done);gl.flush()}
+    if(waiting.length>3)gl.deleteSync(waiting.shift())
+    return out
+  }
+  renderer.domElement.addEventListener('webglcontextlost',()=>{
+    waiting.length=0
+    if(retry)cancelAnimationFrame(retry)
+    retry=0
+  })
+}
+let sourceData,roomUniforms;
 import {surfaces as baseSurfaces,groundLight as baseGroundLight,paletteOf,skyMaterial}
   from './surfaces.js?rev=e6639f6371&base=1';
 export {paletteOf,skyMaterial};
@@ -47,6 +123,7 @@ function lightVolume(samples){
  return result;
 }
 export function groundLight(data){
+ sourceData=data;
  volume=lightVolume(data.light||[]);
  const palette=paletteOf(data),keys=Object.keys(data.palette);
  diningSignature=new Set(keys.flatMap((k,i)=>k==='dining'?[signature(...palette[i].slice(0,3).map(x=>Math.round(x*255)))]:[]));
@@ -123,7 +200,7 @@ function edit(shader,from,to){
 }
 const opticalModel=`
     float roomMask=0.;
-    if(roomNight>0.&&n.z<.32){
+    if(roomNight>0.&&!teachingPane&&n.z<.32){
       float source=indoorSample(campusPoint-1.45*front);
       roomMask=max(step(.33,nightClass),smoothstep(.08,.34,source));
     }
@@ -149,10 +226,12 @@ const opticalModel=`
     }
 `;
 function shade(shader){
+ Object.assign(shader.uniforms,roomUniforms);
  shader.uniforms.indoorVolume={value:volume};
  shader.uniforms.fieldOrigin={value:origin};
  shader.uniforms.fieldInvSpan={value:inverseSpan};
  edit(shader,'uniform highp sampler2DArray atlas;',`uniform highp sampler2DArray atlas;
+${lightShader}
 uniform highp sampler3D indoorVolume;
 uniform vec3 fieldOrigin,fieldInvSpan;
 float indoorSample(vec3 point){
@@ -161,25 +240,60 @@ float indoorSample(vec3 point){
  return texture(indoorVolume,q).r;
 }`);
  edit(shader,'float style=round(tag.w), tex=round(tag.x);',`float style=round(tag.w), tex=round(tag.x);
-float nightClass=tag.w-style,roomNight=smoothstep(.14,.95,night);`);
- edit(shader,'if(style==4.||style==5.||style==10.) totalEmissiveRadiance+=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));',`if(style==4.||style==5.||style==10.) totalEmissiveRadiance+=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));
-if(roomNight>0. && nightClass>.06 && nightClass<.30 && style!=4. && style!=5.){
- float source=indoorSample(campusPoint);
- float food=step(.20,nightClass),receiving=1.;
- // On shared dining mesh surfaces restrict light to actual local source strength.
- if(food>.5 && style==28.)receiving=smoothstep(.56,.96,-front.z)*smoothstep(.18,.65,source);
- if(food>.5 && (style==13.||tex==1.||style==27.))receiving=0.;
- vec3 spectrum=mix(vec3(.87,.94,1.),vec3(1.,.956,.866),food);
- float energy=mix(.28+.80*source,.83*source,food)*(.60+.35*finish.r);
- totalEmissiveRadiance+=roomNight*receiving*energy*spectrum*diffuseColor.rgb;
+float nightClass=tag.w-style,roomNight=smoothstep(.14,.95,night);
+bool teachingPane=abs(nightClass-.375)<.015;
+bool fixtureFace=style==5.&&abs(nightClass-.3125)<.015;`);
+ // Light only the diffuser itself with emission. All receivers use reflected radiance.
+ edit(shader,'if(style==4.||style==5.||style==10.) totalEmissiveRadiance+=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));',`
+if(style==4.||style==5.||style==10.){
+  vec3 original=diffuseColor.rgb*(.18+night*(style==10.?1.58:2.35));
+  if(fixtureFace && roomNight>0.){
+    float across=abs(tag.z);
+    float blendAA=smoothstep(.19,.92,fwidth(tag.z));
+    float tube=1.-smoothstep(.04,.52,abs(across-.45));
+    float edge=1.-.38*smoothstep(.86,1.,abs(tag.y));
+    float diffuser=across>1.1?1.:edge*mix(.65+.52*tube,.92,blendAA);
+    original=mix(original,2.42*tubeWhite*diffuser,roomNight);
+  }
+  totalEmissiveRadiance+=original;
+}
+if(roomNight>0.&&abs(nightClass-.25)<.015&&style!=4.&&style!=5.){
+  float source=indoorSample(campusPoint),receiving=1.;
+  if(style==28.)receiving=smoothstep(.56,.96,-front.z)*smoothstep(.18,.65,source);
+  if(style==13.||tex==1.||style==27.)receiving=0.;
+  totalEmissiveRadiance+=roomNight*receiving*.83*source*(.60+.35*finish.r)*vec3(1.,.956,.866)*diffuseColor.rgb;
 }`);
+ edit(shader,'reflectedLight.directDiffuse*=(.86+.14*ao)*roomShade;',`
+reflectedLight.directDiffuse*=(.86+.14*ao)*roomShade;
+#ifndef QY_FOLIAGE
+#ifndef QY_OPEN_WATER
+if(roomNight>0.&&!fixtureFace&&style!=1.&&style!=2.&&style!=6.&&style!=7.&&style!=10.&&tex!=1.){
+  float lux=classroomLux(campusPoint,front);
+  if(lux>0.){
+    // Lambertian diffuse response, linear RGB and a soft highlight shoulder.
+    vec3 albedo=diffuseColor.rgb*(1.-metalnessFactor);
+    float occlusion=.64+.36*ao;
+    vec3 radiance=tubeWhite*albedo*(lux*occlusion/3.14159265);
+    reflectedLight.directDiffuse+=roomNight*(1.-exp(-radiance/89.));
+  }
+}
+#endif
+#endif`);
  // Fade the original generic randomized tint out only in night mode; daylight/precipitation are identical.
- edit(shader,'totalEmissiveRadiance+=night*warmth*(.018+.39*step(.48,fixture));','totalEmissiveRadiance+=night*(1.-roomNight)*warmth*(.018+.39*step(.48,fixture));');
- edit(shader,'totalEmissiveRadiance+=lit*tint*night*.75;','totalEmissiveRadiance+=lit*tint*night*(1.-roomNight)*.75;');
+ edit(shader,'totalEmissiveRadiance+=night*warmth*(.018+.39*step(.48,fixture));','if(!teachingPane||roomNight==0.)totalEmissiveRadiance+=night*(1.-roomNight)*warmth*(.018+.39*step(.48,fixture));');
+ edit(shader,'totalEmissiveRadiance+=lit*tint*night*.75;','if(!teachingPane||roomNight==0.)totalEmissiveRadiance+=lit*tint*night*(1.-roomNight)*.75;');
  edit(shader,'if(style==1.){\n      float tinted=',opticalModel+'if(style==1.){\n      float tinted=');
  edit(shader,'float base=opacity+.3*tinted;','float base=mix(opacity+.3*tinted,.075+.07*tinted,lighting);');
  edit(shader,'diffuseColor.a=clamp(base+(1.-base)*spec,.24,.938);','diffuseColor.a=clamp(base+(1.-base)*spec,mix(.24,.10,lighting),.938);');
  edit(shader,'    }else outgoingLight=mix(outgoingLight,sheen,.163+.58*grazing);',`
+      if(teachingPane&&roomNight>0.){
+        // Each side of the existing pane is drawn. Apply Schlick once per interface
+        // (n=1.52), plus weak absorption. Only the rendered scene supplies transmission.
+        float F=.04258+.95742*pow(1.-face,5.);
+        float a=min(.997,F+(1.-F)*(.024+.007*dust)/max(.15,face));
+        outgoingLight=mix(outgoingLight,sheen*(F/a),roomNight);
+        diffuseColor.a=mix(diffuseColor.a,a,roomNight);
+      }
       float distant=smoothstep(17.,48.,length(vViewPosition));
       float supplement=lighting*distant*(1.-grazing);
       outgoingLight=mix(outgoingLight,transmitted,supplement*.65);
@@ -203,8 +317,15 @@ export function surfaces(uniforms){
   material.onBeforeRender=function(renderer,scene,camera,geometry,object,group){
    if(!scanned.has(scene)){
     scanned.add(scene);
+    renderer.setOpaqueSort(opaqueOrder)
+    prepareLeaves(renderer,scene,camera,bundle.foliage)
+    paceCanvas(renderer,scene,uniforms.night);
     scene.traverse(o=>{if(o.geometry)inspectGroup(o.geometry,o.name||'')});
     scene.traverse(o=>{if(o.geometry)markGeometry(o.geometry,o.name||'')});
+    if(sourceData){
+      roomUniforms=bakeRooms(collectRooms(scene,sourceData));
+      sourceData=null;
+    }
    }
    markGeometry(geometry,object.name||'');
    beforeRender.call(this,renderer,scene,camera,geometry,object,group);
