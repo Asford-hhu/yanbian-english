@@ -1,3 +1,4 @@
+import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
 import {planting,plantedMeshes} from './planting.js?rev=ed3b00f94a'
@@ -8,7 +9,7 @@ import {visibility} from './visibility.js?rev=b51d1d1e6a'
 import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
 import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
 import {canopy} from './canopy.js?rev=eb75d04781'
-import {waterView,reflectionInputs} from './reflections.js?rev=4f7a50e6e6'
+import {waterView,reflectionInputs} from './reflections.js?rev=v12c'
 import {cascadeGeometry,makeFilm,springMist} from './cascade.js?rev=992400fd7d'
 import {paletteOf,surfaces,groundLight,skyMaterial} from './surfaces.js?rev=e6639f6371'
 import * as T from './three.module.js'
@@ -62,6 +63,11 @@ async function start(){
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
  const physics=world(data)
+ const gardenStart=data.spot.length
+ for(const [id,label,x,y,z,tx,ty,tz,f] of gardenViews){
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth'].includes(id),f,'GARDEN'])
+ }
+ const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
  if(data.decorativeStone){
    const {addStoneInscription}=await import('./stone_art.js?rev=7f76e64d')
    const art=await addStoneInscription(T,scene,data.decorativeStone)
@@ -346,7 +352,7 @@ async function start(){
   hemi.intensity=[1.47,1.01,.49,1.63,1.86][i]
   hemi.color.set([0xe5efff,0xc8d2ff,0x91a8e7,0xdfeaf7,0xe5f3ff][i])
   hemi.groundColor.set([0xc9b9a6,0xa38177,0x756d7c,0xb1b0ae,0xd7dee6][i])
-  const photo=photoIndex.get(preset)??(preset>=data.photoEnd?9:-1)
+  const photo=photoIndex.get(preset)??(preset>=data.photoEnd&&!isGarden(preset)?9:-1)
   const set=i===0?directions[photo]:null
   if(i===0&&photo>=7){
     sun.intensity=[2.99,1.94,2.71,2.18,3.23,3.27,3.71,2.71,2.71,2.71,2.71][photo-7]??3.28
@@ -471,7 +477,8 @@ async function start(){
    if(cam.aspect<1.15 && i!==125)cam.fov=Math.max(cam.fov,Math.min(92,cam.fov/Math.max(.58,cam.aspect)))
    const width=2*pos.distanceTo(target)*Math.tan(cam.fov*Math.PI/360)*cam.aspect
    if(width<widths[i])pos.sub(target).multiplyScalar(widths[i]/width).add(target)
-  }else if(cam.aspect<.75 && [45,46,61,62,103,115,138,139,146,149,151].includes(i))cam.fov=Math.min(96,cam.fov*1.26)
+  }else if(cam.aspect<.75 && isGarden(i))cam.fov=Math.min(98,cam.fov*1.25)
+  else if(cam.aspect<.75 && [45,46,61,62,103,115,138,139,146,149,151].includes(i))cam.fov=Math.min(96,cam.fov*1.26)
   aimFov=originalFov=cam.fov
   manualZoom=false
   cam.updateProjectionMatrix()
@@ -501,6 +508,7 @@ async function start(){
      $('sky').selectedIndex=photo===5?1:photo===6?2:0
      $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'gym'
    }
+   else if(isGarden(i))$('trail').value='garden'
    else if(i>=data.photoEnd)$('trail').value='gym'
    else if(name.includes('左梯后台'))$('trail').value='backstage'
     else if(name.includes('行雅中庭') && i>=166)$('trail').value='gallery'
@@ -535,8 +543,9 @@ async function start(){
  }
  const sceneIds=data.spot.map((s,i)=>i)
  for(const [label,ids] of [
+    ['生物园与禾雀花 · 实景对照',sceneIds.filter(isGarden)],
     ['光影集 · 同机位',photoIds],
-    ['行健楼 · 大厅与场室',sceneIds.filter(i=>i>=data.photoEnd&&!photoSpot(i))],
+    ['行健楼 · 大厅与场室',sceneIds.filter(i=>i>=data.photoEnd&&!photoSpot(i)&&!isGarden(i))],
     ['校园漫游',sceneIds.slice(0,data.photoStart)]]){
   const group=document.createElement('optgroup')
   group.label=label

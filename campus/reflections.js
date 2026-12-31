@@ -4,8 +4,9 @@ import * as T from './three.module.js'
 const ponds=[
   {bounds:new T.Box3(new T.Vector3(41,-199,.99),new T.Vector3(59.3,-160.65,1.02)),level:.994,hall:true},
   {bounds:new T.Box3(new T.Vector3(51,-158.53,.164),new T.Vector3(59.35,-143.14,.185)),level:.17,hall:true},
-  {bounds:new T.Box3(new T.Vector3(-148.32,-29.45,.13),new T.Vector3(-111.68,-14.55,.14)),level:.134},
-  {bounds:new T.Box3(new T.Vector3(-80.65,-26.71,.5),new T.Vector3(-66.91,-19.42,.51)),level:.502}
+  {bounds:new T.Box3(new T.Vector3(-151,-34,.13),new T.Vector3(-110.5,-13.5,.14)),level:.134},
+  {bounds:new T.Box3(new T.Vector3(-80.65,-26.71,.5),new T.Vector3(-66.91,-19.42,.51)),level:.502},
+  {bounds:new T.Box3(new T.Vector3(-154,-11.4,.13),new T.Vector3(-124,43.25,.14)),level:.134,garden:true}
 ]
 export function reflectionInputs(){
   return {
@@ -128,7 +129,7 @@ uniform vec2 mirrorPixel;
 uniform mat4 liveMirrorVP;
 uniform vec3 springHits[4];
 #ifdef QY_OPEN_WATER
-uniform vec4 iceBasins[2];
+uniform vec4 iceBasins[3];
 // 只在冰层上绘制稀疏细纹。两块冰晶的距离差给出裂纹位置，边缘宽度随像素变化。
 float frostSeam(vec2 p,float footprint){
   vec2 block=floor(p),local=fract(p);
@@ -215,7 +216,7 @@ if(style==35. || style==9.){
   vec2 grainIce=vec2(0.);
   if(snowDepth>.001){
     // 先冻结岸边，中央的水窗逐渐合拢。所有冰纹锁定在世界坐标。
-    vec4 basin=iceBasins[style==35.?0:1];
+    vec4 basin=style==35.?(campusPoint.y>-12.?iceBasins[2]:iceBasins[0]):iceBasins[1];
     float rim=length((p-basin.xy)*basin.zw);
     if(rim>1.55)rim=0.;
     vec3 a=vec3(.47,.17,0.),b=vec3(-a.y,a.x,0.);

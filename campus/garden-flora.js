@@ -1,3 +1,6 @@
+import {trimGarden} from './garden-trim.js'
+import {woodland} from './garden-grove.js'
+import {gardenDetails} from './garden-detail.js'
 // Small-leaf groundcover, shrubs and feather palms. All offsets are local to the
 // existing planted border. The leaf atlas, wind, light and seasons come from the viewer.
 import * as T from './three.module.js'
@@ -41,7 +44,7 @@ function sprays(scene,mat){
 
 // A blade has two joined halves and four or five longitudinal sections.
 // Keep every triangle, sharing corners along the midrib and section boundaries.
-export function bladeFinish(mesh){
+export function bladeFinish(mesh,plan){
   const g=mesh.geometry,{position,info,color,surfaceData}=g.attributes
   const n=position.count
   if(n%8||g.index.count!==n*1.5)return
@@ -53,9 +56,26 @@ export function bladeFinish(mesh){
     if(i&&(!same(i,i-5)||!same(i+1,i-6)||!same(i+5,i-2)))groups.push(i)
   }
   groups.push(n)
-  const count=3*(n/8+groups.length-1)
+  const blades=[]
+  let strips=0
+  for(let i=1;i<groups.length;i++){
+    const start=groups[i-1],end=groups[i]
+    let blocked=false
+    if(plan)for(let j=start;j<end;j++){
+      const x=points[3*j],y=points[3*j+1]
+      const u=x-plan.root.x,v=y-plan.root.y
+      if(Math.abs(u-15)<1.26&&v>9.95&&v<18.16||
+         (j===start||j===end-2||j===end-5)&&plan.onPath({x,y},.065)){
+        blocked=true
+        break
+      }
+    }
+    if(!blocked){blades.push([start,end]);strips+=(end-start)/8}
+  }
+  const count=3*(strips+blades.length)
+  g.userData.removedBlades=groups.length-1-blades.length
   const xyz=new Float32Array(3*count),tint=new Uint8Array(3*count),finish=new Uint8Array(3*count)
-  const tag=new Float32Array(4*count),faces=new Uint32Array(g.index.count)
+  const tag=new Float32Array(4*count),faces=new Uint32Array(strips*12)
   let k=0,f=0
   function corner(i,u,t){
     for(let j=0;j<3;j++){
@@ -65,8 +85,7 @@ export function bladeFinish(mesh){
     }
     tag.set([-2,u,t,info.getW(i)],4*k++)
   }
-  for(let b=1;b<groups.length;b++){
-    const start=groups[b-1],end=groups[b]
+  for(const [start,end] of blades){
     corner(start,-1,0);corner(start+1,0,0);corner(start+5,1,0)
     for(let i=start;i<end;i+=8){
       const t=(i+8-start)/(end-start)
@@ -83,7 +102,8 @@ export function bladeFinish(mesh){
   g.deleteAttribute('normal')
   g.computeVertexNormals()
   g.computeBoundingSphere()
-  return groups.length-1
+  g.computeBoundingBox()
+  return blades.length
 }
 
 const blades=`
@@ -100,9 +120,9 @@ const blades=`
   }
 `
 
-function detailLeaves(scene){
+function detailLeaves(scene,plan){
   const mesh=scene.children.find(m=>m.name.includes('梭鱼草'))
-  if(!mesh||!bladeFinish(mesh))return
+  if(!mesh||!bladeFinish(mesh,plan))return
   const m=mesh.material,before=m.onBeforeCompile
   m.onBeforeCompile=function(shader,renderer){
     before.call(this,shader,renderer)
@@ -180,7 +200,7 @@ function flowers(scene,material,{spring,blooms,buds,saplings}){
 }
 
 export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
-  detailLeaves(scene)
+  detailLeaves(scene,bed.plan)
   flowers(scene,sprigs,bed)
   const {origin,local,leaf,lift,edge,rows}=bed
   const rnd=seed8(25343),r=(a,b)=>a+rnd()*(b-a),pick=a=>a[Math.floor(rnd()*a.length)]
@@ -238,12 +258,13 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
   turf(origin,12.8);turf(origin,10.9)
   context.globalCompositeOperation='multiply'
   const clear=[]
-  for(const [j,w,aged] of [[35,1.09,true],[43,1.1,true],[53,1.52,false],[62,1.53,false]]){
+  for(const [j,w,aged] of [[12,1.15,true],[23,1.15,true],[34,1.15,true],[45,1.15,true],[71,1.52,false],[83,1.52,false]]){
     const d=edge[j+1].clone().sub(edge[j-1]).normalize()
     const p=edge[j].clone().addScaledVector(new V(d.y,-d.x,0),.48).setZ(origin.z)
-    clear.push([p,w]);seat(p,d,w,aged)
+    if(!bed.plan.inStones(p,w*.53)){clear.push([p,w]);seat(p,d,w,aged)}
   }
   function shrub(p,w,h,wine=false){
+    if(bed.plan.onPath(p,w*.78))return
     contact(p,w*1.35)
     const count=w>.72?21:14
     for(let j=0;j<count;j++){
@@ -266,7 +287,7 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
   for(let j=0;j<977;j++){
     const a=tau*rnd(),t=Math.sqrt(rnd()),k=.996*t
     const z=lift+.093+.046*(1-t*t)+.023*cos(4*a)*t+r(-.018,.038)
-    const at=local(2.72*k*cos(a),1.59*k*sin(a),z)
+    const at=local(3.61*k*cos(a),2.59*k*sin(a),z)
     const tilt=j%3===0?r(.51,1.23):r(1.31,1.82)
     spray.add(at,r(.25,.48),r(.22,.36),a+1.57,tilt,pick([8,9,10,11]),r(1.85,2.69),1.07)
   }
@@ -274,7 +295,7 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
   const leafTints=['#80962c','#89a63c','#649326','#a7bd43','#638428','#547220','#78942b']
   for(let i=0;i<1850;i++){
     const a=rnd()*tau,s=Math.sqrt(rnd())
-    const at=local(2.716*s*cos(a),1.59*s*sin(a),lift+.123+.054*(1-s*s)+r(-.03,.039))
+    const at=local(3.61*s*cos(a),2.59*s*sin(a),lift+.123+.054*(1-s*s)+r(-.03,.039))
     const hue=pick(leafTints)
     for(let j=0;j<3;j++){
       const b=a+2.094*j
@@ -295,6 +316,7 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
   }
   // Arching fronds with individual tapering leaflets and a pale, ringed trunk.
   function palm(at,h,size){
+    if(bed.plan.onPath(at,1.08))return
     contact(at,1.24)
     const turn=r(0,tau),tip=polar(at,turn,h*r(.031,.081),h)
     const n=Math.ceil(h/.155)
@@ -339,6 +361,7 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
     const a=edge[j],d=edge[j+1].clone().sub(edge[j-1]).normalize()
     const angle=Math.atan2(-d.x,d.y)
     const at=polar(a,angle,r(.22,.36),-lift+.076)
+    if(bed.plan.inStones(at,.24))continue
     spray.add(at,r(.38,.65),r(.19,.37),angle+1.57,.18,14,r(1.,1.69))
     if(j%3!==0)continue
     const p=polar(a,angle,r(.88,1.09),-lift-.016)
@@ -346,16 +369,16 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
     if(!nearSeat)shrub(p,r(.45,.74),r(.32,.68),j>=63&&j<76)
     if(j%6===0)shrub(polar(p,angle,nearSeat?1.13:r(.66,.91),0),r(.76,1.21),r(.81,1.72))
   }
-  for(const [u,v,h,w] of [[-4.8,-4.6,4.4,1.98],[-2.73,-5.62,5.42,2.18],[.84,-5.48,4.77,2.04],[3.32,-5.24,1.7,1.61],[-6.21,-1.98,1.5,1.39],[6.16,1.43,1.13,1.17]]){
+  for(const [u,v,h,w] of [[-7.88,-5.17,4.4,1.98],[-5.53,-7.62,5.42,2.18],[-3.64,-8.08,4.77,2.04],[3.32,-8.10,1.7,1.61],[-8.86,-1.98,1.5,1.39],[7.96,2.43,1.13,1.17]]){
     palm(local(u,v,-.035),h,w)
     shrub(local(u+.14,v-.4),.87,.74)
   }
   for(let j=0;j<15;j++){
     const w=r(1.01,1.7)
-    shrub(local(-7.32+j*1.09,r(-7.4,-6.45)),w,r(1.13,2.37))
+    shrub(local(-7.32+j*1.09,r(-9.1,-8.43)),w,r(1.13,2.37))
   }
   for(const [u,v,h,w] of [[-5.4,-6.4,2.42,1.57],[-1.26,-6.82,2.82,1.7],[2.21,-6.88,2.35,1.63],[6.04,-5.23,3.62,1.97],[6.62,-4.6,1.78,1.67]]){
-    palm(local(u,v,-.04),h,w)
+    palm(local(u,v-2.35,-.04),h,w)
   }
   // Place the low plants *outward* from the existing edging, never across its top.
   let next=0
@@ -366,6 +389,7 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
     for(;next<step;next+=r(.17,.28)){
       const frac=next/step
       const point=mix(rows[i-1][0],a,frac),other=mix(rows[i-1][1],b,frac)
+      if(bed.plan.approach.at(0)[0].distanceTo(other)<2.14||bed.plan.approach[0][1].distanceTo(other)<2.14)continue
       const dist=point.distanceTo(origin)
       const zo=origin.z-point.z
       if(dist>9.4&&dist<42){
@@ -380,6 +404,24 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
       }
     }
     next-=step
+  }
+  // Two separate patches of paired, grass-jointed treads. End the stone in the lawn.
+  const {plan}=bed
+  for(const {start,count,angle,depth} of plan.stones){
+    for(let j=0;j<count;j++){
+      const d=depth*(j+.54)
+      const z=.053+.047*(1-T.MathUtils.smoothstep(j,0,3))+r(-.003,.003)
+      const x=start.x+angle*d,y=start.y-d
+      contact(new V(x,y,0),.92)
+      for(const side of [-1,1]){
+        wood.use('granite',13,pick(['#aea88d','#ada78e','#939279','#aea690','#9c9a83']))
+        wood.box(x+side*.453,y+r(-.012,.012),-.016,r(.82,.871),depth*r(.66,.73),z+.016)
+      }
+      for(let i=0;i<9;i++){
+        const a=new V(x+r(-.93,.93),y+.48*depth,.042)
+        spray.add(a,.25,r(.08,.135),r(-.3,.3),.12,14,1.27)
+      }
+    }
   }
   // Leaf litter sits on the actual horizontal finish, not under the old grass mesh.
   const geo=finish.attributes,indices=finish.index.array
@@ -402,8 +444,16 @@ export function plantBorder(scene,material,foliage,pal,sprigs,bed,field,finish){
       }
     }
   }
+  gardenDetails(scene,material,foliage,pal,spray,plan,
+    (p,r)=>{context.globalCompositeOperation='multiply';contact(p,r)},
+    (p,r)=>{context.globalCompositeOperation='lighter';turf(p,r)})
+  wood.add(true);green.add(true);ground.add(false)
+  woodland(scene,material,pal,spray,bed.plan,
+    (p,r)=>{context.globalCompositeOperation='multiply';contact(p,r)},
+    (p,r)=>{context.globalCompositeOperation='lighter';turf(p,r)})
+  trimGarden(scene,material,foliage,pal,bed,contact)
   context.restore()
   field.needsUpdate=true
-  wood.add(true);green.add(true);ground.add(false);spray.finish()
+  spray.finish()
 }
 

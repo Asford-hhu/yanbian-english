@@ -1,8 +1,8 @@
-// Garden surface finish. Work only with local mesh attributes supplied by the renderer.
-// Original terrain, collisions, room records and navigation data remain untouched.
+import {batch} from './gardens.js?rev=bc8c4741f4'
+import {layout,pave,stripOld,alignBranches,bankMesh} from './garden-layout.js'
 import * as T from './three.module.js'
 import {planting as basePlanting,plantedMeshes as baseMeshes} from './planting.js?rev=ed3b00f94a&base=1'
-import {plantBorder} from './garden-flora.js?rev=94fdece523'
+import {plantBorder} from './garden-flora.js?rev=v12c'
 
 const V=T.Vector3, tau=2*Math.PI
 const mix=(a,b,f)=>a.clone().lerp(b,f)
@@ -20,14 +20,14 @@ export function plantedMeshes(groups){
   const trees=groups.filter(r=>r[0].startsWith('香樟')).flatMap(r=>r[4].map(vec))
   const tree=trees.sort((a,b)=>a.distanceToSquared(center)-b.distanceToSquared(center))[0]
   if(!tree||tree.distanceTo(center)>4)return result
-  const y=center.clone().sub(tree).setZ(0).normalize(),x=new V(y.y,-y.x,0)
-  const origin=tree.clone().addScaledVector(x,1.43).setZ(center.z)
-  const local=(a,b,h=0)=>origin.clone().addScaledVector(x,a).addScaledVector(y,b).add(new V(0,0,h))
+  const plan=layout({meshes:groups})
+  const {local}=plan,origin=local(0,0)
+  const x=local(1,0).sub(origin),y=local(0,1).sub(origin)
   const floating=p=>p.z>origin.z+.44&&p.distanceTo(origin)<22
   const high=groups.filter(([key])=>key.startsWith('VEG|green|')&&key.endsWith('|near'))
     .flatMap(r=>r[4].map(vec)).filter(floating)
   const gap=high.length?mean(high).setZ(origin.z):null
-  result.bed={tree,origin,x,y,local,gap,blooms:[],buds:[],saplings:[]}
+  result.bed={plan,tree,origin,x,y,local,gap,blooms:[],buds:[],saplings:[]}
   result.meshes=result.meshes.map(r=>{
     const [key,off,n,len,list]=r
     if(/^VEG\|springPL.+\|azalea\|/.test(key)){
@@ -60,7 +60,7 @@ export function plantedMeshes(groups){
       // Keep the existing cycads together in the planted margin, outside the finish.
       const arranged=list.map((m,i)=>{
         const a=m.slice()
-        local(4.67+i*1.36,-2.91+.47*Math.cos(i*2.6),-.051).toArray(a,12)
+        local(5.4+i*1.21,-6.78+.24*Math.cos(i*2.6),-.051).toArray(a,12)
         return a
       })
       return [key,off,n,len,arranged]
@@ -68,56 +68,6 @@ export function plantedMeshes(groups){
     return r
   })
   return result
-}
-
-// Derive paired finish edges from the two mortar beds and the aggregate in between.
-// The repeated bevels on the old overlay are not used to infer the edge.
-function readBands(mesh,deck){
-  const {position,info}=mesh.geometry.attributes
-  const pt=i=>new V().fromBufferAttribute(position,i).applyMatrix4(mesh.matrix)
-  const rows=[]
-  for(let i=0;i+19<position.count;i+=20){
-    if(info.getW(i)!==13||info.getW(i+4)!==0||info.getW(i+8)!==13)break
-    rows.push([pt(i),pt(i+11)])
-    if(i+24>=position.count||info.getW(i+24)!==0)rows.push([pt(i+1),pt(i+10)])
-  }
-  if(rows.length<4)return []
-  // Finish the existing transverse joint flush with the deck's facing edge.
-  if(deck){
-    const box=new T.Box3(),a=deck.geometry.attributes
-    for(let i=0;i<a.position.count;i++)if(a.info.getW(i)===36)
-      box.expandByPoint(new V().fromBufferAttribute(a.position,i).applyMatrix4(deck.matrix))
-    const last=rows.at(-1),middle=mean(last)
-    if(!box.isEmpty()&&box.distanceToPoint(middle)<1.6){
-      const d=box.getCenter(new V()).sub(middle)
-      const k=Math.abs(d.x)>Math.abs(d.y)?'x':'y',other=k==='x'?'y':'x'
-      const side=d[k]>0?box.min:box.max
-      const seam=last.map(p=>{
-        const v=p.clone()
-        v[k]=side[k]
-        v[other]=T.MathUtils.clamp(v[other],box.min[other]+.01,box.max[other]-.01)
-        return v
-      })
-      // Align the last course with the slab, without an extra skew joint.
-      rows[rows.length-1]=seam
-    }
-  }
-  // Short, matched fillets soften a sharp mitre without moving the surrounding borders.
-  const smooth=[rows[0]]
-  smooth.joints=[]
-  for(let j=1;j<rows.length-1;j++){
-    const a=rows[j-1],b=rows[j],c=rows[j+1]
-    const u=mean(a).sub(mean(b)),v=mean(c).sub(mean(b))
-    if(u.dot(v)<-.95*u.length()*v.length()||Math.min(u.length(),v.length())<1){
-      smooth.push(b);continue
-    }
-    const t=Math.min(.48,1.55/u.length(),1.55/v.length())
-    smooth.joints.push([smooth.length,b[0]])
-    for(let h=0;h<=12;h++)smooth.push(b.map((p,i)=>
-      new T.QuadraticBezierCurve3(mix(p,a[i],t),p,mix(p,c[i],t)).getPoint(h/12)))
-  }
-  smooth.push(rows.at(-1))
-  return smooth
 }
 
 // A single indexed finish, with world-fixed clay joints and arc-length kerbs.
@@ -137,19 +87,6 @@ function finishMesh(){
       vertex(b[j],type,dist,1)
       if(j)idx.push(k-2,k-1,k,k,k-1,k+1)
     }
-  }
-  function fan(corner,arc){
-    const center=vertex(corner,6)
-    for(let i=0;i<arc.length;i++){
-      const k=vertex(arc[i],6)
-      if(i)idx.push(center,k-1,k)
-    }
-  }
-  function panel(rim,inner){
-    const paths=[rim.slice(),inner.slice()]
-    const faces=T.ShapeUtils.triangulateShape(paths[0],paths.slice(1)),offset=xyz.length/3
-    for(const path of paths)for(const p of path)vertex(p,2)
-    for(const f of faces)idx.push(...f.map(i=>i+offset))
   }
   function skirt(a){
     ribbon(a,a.map(p=>p.clone().setZ(p.z-.15)),5)
@@ -171,85 +108,12 @@ function finishMesh(){
     g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere()
     return g
   }
-  return {ribbon,panel,skirt,build,fan}
+  return {ribbon,skirt,build}
 }
 
 export function finishGeometry(mesh,deck,bed){
-  const rows=readBands(mesh,deck)
-  if(!rows.length)return null
-  const surface=finishMesh(),{ribbon,skirt}=surface
-  const {origin,x,local}=bed
-  const elevation=rows.at(-1)[0].z+.006
-  bed.lift=elevation-origin.z
-  const q=(u,v)=>local(u,v,bed.lift)
-  const up=p=>p.clone().setZ(p.z+.006)
-  // Interpolate the long spans in the flared panel. Both original outlines stay put.
-  const fine=[]
-  for(const [i,row] of rows.entries()){
-    const prev=rows[i-1]
-    if(i&&row[0].distanceTo(origin)<9&&row[0].clone().sub(origin).dot(x)>-.8){
-      const n=Math.ceil(prev[0].distanceTo(row[0])/.25)
-      for(let j=1;j<n;j++)fine.push(row.map((v,k)=>mix(prev[k],v,j/n)))
-    }
-    fine.push(row)
-  }
-  const near=fine.map(s=>up(s[0])),far=fine.map(s=>up(s[1]))
-  const along=t=>near.map((p,i)=>mix(p,far[i],t))
-  const merge=far.findIndex(p=>p.clone().sub(origin).dot(x)<8.55)
-  if(merge<=1||merge>=far.length-3)return false
-  // The material changes at a transverse joint. The original outside
-  // edges, total surface, support heights and collision mesh stay fixed.
-  const joint=bed.gap?bed.gap.distanceTo(origin)+2.4:0
-  const split=Math.max(0,Math.min(merge,near.findIndex(p=>p.distanceTo(origin)<joint)))
-  const trim=along(.058),outer=along(.946)
-  const stripe=t=>near.map((p,i)=>{
-    // Sweep the accent through the wide brick panel, then taper back at the ends.
-    const f=T.MathUtils.clamp((p.clone().sub(origin).dot(x)+.84)/8.33,0,1)
-    const bow=i>merge?.72*Math.sin(Math.PI*f)**2:0
-    return mix(p,far[i],t+bow)
-  })
-  const left=stripe(.277),wash=stripe(.334),sand=stripe(.675),right=stripe(.732)
-  const rest=a=>a.slice(split)
-  ribbon(near,trim,4)
-  if(split){
-    const end=a=>mix(a[split],a[split-1],Math.min(.78,.116/a[split].distanceTo(a[split-1])))
-    const u=end(trim),v=end(outer)
-    ribbon([...trim.slice(0,split),u],[...outer.slice(0,split),v],8)
-    ribbon([u,v],[trim[split],outer[split]],4)
-  }
-  ribbon(rest(trim),rest(left),2);ribbon(rest(left),rest(wash),4)
-  ribbon(rest(wash),rest(sand),3);ribbon(rest(sand),rest(right),4)
-  skirt(near)
-  for(const [j,point] of rows.joints)surface.fan(up(point),rows.slice(j,j+13).map(pair=>up(pair[0])))
-  ribbon(right.slice(split,merge+1),outer.slice(split,merge+1),2)
-  ribbon(outer.slice(0,merge+1),far.slice(0,merge+1),4)
-  skirt(far.slice(0,merge+1))
-  // The broad brick border uses the existing tree lawn as a cut-out.
-  const edge=[far.at(-1)]
-  function arc(a,b,c){
-    const curve=new T.CubicBezierCurve3(edge.at(-1),q(...a),q(...b),c.isVector3?c:q(...c))
-    for(let i=1;i<=18;i++)edge.push(curve.getPoint(i/18))
-  }
-  arc([-2.33,4.25],[-2.21,3.34],[-2.62,2.53])
-  arc([-3.02,1.79],[-5.04,1.33],[-5.04,-.44])
-  arc([-5.04,-2.84],[-2.08,-3.88],[.54,-3.88])
-  arc([3.15,-3.88],[4.8,-2.27],[5.24,-.12])
-  arc([5.72,2.26],[6.26,3.38],far[merge])
-  const inset=edge.map((p,j)=>{
-    if(j===edge.length-1)return outer[merge]
-    const v=edge[Math.min(edge.length-1,j+1)].clone().sub(edge[Math.max(0,j-1)])
-    return p.clone().addScaledVector(new V(-v.y,v.x,0).normalize(),.115)
-  })
-  const ring=(a,b)=>Array.from({length:112},(_,i)=>q(a*Math.cos(tau*i/112),b*Math.sin(tau*i/112)))
-  const rim=ring(2.88,1.75),leaf=ring(2.76,1.63)
-  const loop=a=>[...a,a[0]]
-  ribbon(loop(rim),loop(leaf),4);skirt(loop(leaf))
-  ribbon(edge,inset,4);skirt(edge)
-  surface.panel([...right.slice(merge),...inset],rim)
-  bed.edge=edge;bed.leaf=leaf;bed.rows=rows
-  const g=surface.build()
-  g.applyMatrix4(mesh.matrix.clone().invert())
-  return g
+  const g=pave(finishMesh(),bed.plan,bed)
+  return g.applyMatrix4(mesh.matrix.clone().invert())
 }
 
 // Keep the same shadow, rain, snow and wet-reflection pipeline as the rest of the ground.
@@ -275,7 +139,7 @@ if(style==13.&&tex<=-2.){
     diffuseColor.rgb=mix(brick*clay,mortar,seam)*(.58+.77*fine+.33*grit11);
     roughDelta=.095*seam+.17*(stain-.52);
     heightM=.0017*fine-.0055*seam+.0007*grit11;
-  }else if(tex==-3.||tex==-8.||tex==-9.){
+  }else if(tex==-3.||tex==-8.||tex==-9.||tex==-11.){
     // Washed aggregate: uneven binder, bleached grains, darker margins and
     // hairline movement joints. Distances run along the surface, not the camera.
     float tone=textureGrad(atlas,vec3(gp*1.61,13.),uvDx*1.61,uvDy*1.61).r;
@@ -287,6 +151,7 @@ if(style==13.&&tex<=-2.){
     vec3 pebble=mix(vec3(.179,.127,.059),vec3(.34,.264,.14),smoothstep(.29,.66,stain));
     pebble=mix(pebble,vec3(.36,.313,.237),wide*(.23+.57*faded));
     vec3 gravel=pebble*(.065+.62*tone+.67*fine+.71*salt+.56*grit11);
+    if(tex==-11.)gravel=mix(gravel,vec3(dot(gravel,vec3(.3,.57,.13))),.72)*.83;
     float aa=max(.0001,fwidth(tag.y));
     float jointDist=abs(fract(tag.y/2.46+.5)-.5)*2.46;
     float hair=(1.-smoothstep(.002,.004+.5*aa,jointDist))*min(1.,.012/aa);
@@ -404,11 +269,62 @@ if(style==13.&&tex==-10.){
   roughDelta=.092*worn;
 }
 `
+// Share immutable vertex arrays. Only each region's small index buffer is unique.
+function regions(scene,obj,space){
+  const g=obj.geometry,pos=g.attributes.position,index=g.index.array
+  const cards=!!g.attributes.uv,step=cards?6:3
+  const groups=new Map()
+  for(let j=0;j<index.length;j+=step){
+    const p=index[j]
+    const key=Math.floor(pos.getX(p)/19)+256*Math.floor(pos.getY(p)/19)
+    let group=groups.get(key)
+    if(!group){
+      group={box:new T.Box3(),indices:[]}
+      groups.set(key,group)
+    }
+    for(let k=0;k<step;k++){
+      const i=index[j+k]
+      group.indices.push(i)
+      if(k===0||!cards||k!==3&&k!==4){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+        const a=group.box.min,b=group.box.max
+        a.x=Math.min(a.x,x);a.y=Math.min(a.y,y);a.z=Math.min(a.z,z)
+        b.x=Math.max(b.x,x);b.y=Math.max(b.y,y);b.z=Math.max(b.z,z)
+      }
+    }
+  }
+  scene.remove(obj)
+  for(const [key,{indices,box}] of groups){
+    const geo=new T.BufferGeometry()
+    for(const [id,attr] of Object.entries(g.attributes))geo.setAttribute(id,attr)
+    geo.setIndex(indices)
+    geo.boundingBox=box.expandByScalar(.1)
+    geo.boundingSphere=geo.boundingBox.getBoundingSphere(new T.Sphere())
+    const o=new T.Mesh(geo,obj.material)
+    o.name=obj.name+' '+key
+    o.matrixAutoUpdate=false;o.castShadow=obj.castShadow;o.receiveShadow=true
+    o.userData.detailRange=cards?147:77
+    space.add(o,null,[])
+    scene.add(o)
+  }
+}
+
 export function planting(scene,material,pal,u,planted,space){
   const sprigs=basePlanting(scene,material,pal,u,planted,space)
   const mesh=scene.children.find(o=>o.name.includes(rowName))
   const deck=scene.children.find(o=>o.name.startsWith('BIO|'))
   if(!planted.bed||!mesh)return sprigs
+  const land=scene.children.find(o=>o.name.startsWith('LAND|'))
+  const pond=scene.children.find(o=>o.name==='GREEN|庭园')
+  stripOld(land,deck,pond,planted.bed.plan)
+  const plan=planted.bed.plan
+  bankMesh(scene.children.find(o=>o.name.includes('岸边梭鱼草')),plan)
+  alignBranches(scene.children.find(o=>o.name.includes('生物园 · 乔木枝干')),plan)
+  const lake=batch(scene,pond.material,pal,'Garden | lily pond')
+  lake.use('vr_garden_olive_water',35)
+  for(const face of T.ShapeUtils.triangulateShape(plan.lake,[]))
+    lake.tri(...face.map(i=>plan.lake[i].toArray()))
+  lake.add()
   const finish=finishGeometry(mesh,deck,planted.bed)
   if(!finish)return sprigs
   // Register the new finish with its own bounds. The old narrow box could disappear
@@ -451,6 +367,20 @@ export function planting(scene,material,pal,u,planted,space){
     `)
   }
   const foliage=scene.children.find(o=>o.name.includes('梭鱼草'))?.material
+  plan.detailSpace=space
+  const first=scene.children.length
   plantBorder(scene,material,foliage||material,pal,sprigs,planted.bed,u.lightField.value,finish)
+  for(const obj of scene.children.slice(first)){
+    if(!obj.name.startsWith('Garden | '))continue
+    if(obj.isInstancedMesh)continue
+    if(/leafy margins|grove boughs/.test(obj.name)){
+      regions(scene,obj,space)
+      continue
+    }
+    if(/mosaic|litter|racemes|ferns|trifoliate|lianas|tea set|urns|shade herbs|tree tag/.test(obj.name)){
+      obj.userData.detailRange=/mosaic|litter|shade herbs/.test(obj.name)?14:32
+      space.add(obj,null,[])
+    }
+  }
   return sprigs
 }

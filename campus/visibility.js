@@ -4,6 +4,7 @@ import * as T from './three.module.js'
 function limits(name){
   if(name.startsWith('V09|林下'))return [false,0,42]
   const near=name.endsWith('|near')
+  if(name.startsWith('Garden | petals '))return [near,3.75,24]
   if(name.startsWith('VEG|')||name.startsWith('V05|植栽·')){
     if(name.startsWith('V05|'))return [near,/苏铁|竹丛/.test(name)?19:/蕨|阔叶/.test(name)?10:6,66]
     if(name.includes('springPL'))return [near,6,48]
@@ -71,7 +72,7 @@ export function visibility(){
   function add(body,pane,poses){
     const geo=body.geometry
     if(!body.isInstancedMesh){
-      geo.computeBoundingBox()
+      if(!geo.boundingBox)geo.computeBoundingBox()
       buildings.push({body,pane,box:geo.boundingBox.clone().applyMatrix4(body.matrix)})
       return
     }
@@ -102,20 +103,24 @@ export function visibility(){
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     const scale=mirror?.55:high?1:.73
     const skyView=eye.z>91
-    const range=mirror?88:Infinity
+    const garden=!cut&&eye.z<8&&eye.x>-171&&eye.x<-98&&eye.y>-49&&eye.y<49
+    const range=mirror?(garden?60:88):Infinity
     const pass=mirror?1:0
     const last=cache[pass]
-    const refresh=last.high!==high||last.cut!==cut||last.sky!==skyView||eye.distanceToSquared(last)>step*step
-    if(refresh)Object.assign(last,{x:eye.x,y:eye.y,z:eye.z,high,cut,sky:skyView})
+    const refresh=last.high!==high||last.cut!==cut||last.sky!==skyView||last.garden!==garden||eye.distanceToSquared(last)>step*step
+    if(refresh)Object.assign(last,{x:eye.x,y:eye.y,z:eye.z,high,cut,sky:skyView,garden})
     for(const {body,pane,box} of buildings){
-      const inView=frustum.intersectsBox(box)&&(!mirror||box.distanceToPoint(eye)<range)
-      body.visible=inView||!!shadowRadius&&body.castShadow
+      const detail=body.userData.detailRange
+      const limit=detail?Math.min(detail*scale,range):garden?Math.min(range,high?132:115):range
+      const inView=frustum.intersectsBox(box)&&(limit===Infinity||box.distanceToPoint(eye)<limit)
+      body.visible=inView||!!shadowRadius&&body.castShadow&&(!garden||box.distanceToPoint(eye)<shadowRadius+18)
       if(pane)pane.visible=inView
     }
     for(const {body,pane,poses,bounds,ids,near,transition,reach,tree,seats,origins,regions,grass} of batches){
       const radius=transition*scale
+      const localReach=garden&&!seats&&!tree&&reach===110?(high?75:64):reach
       const far=tree&&!mirror?(skyView?Infinity:Math.max(eye.z+118,reach*scale)):
-        cut&&seats?Infinity:Math.min(range,reach*scale)
+        cut&&seats?Infinity:Math.min(range,localReach*scale)
       const cast=shadowRadius&&body.castShadow?shadowRadius*shadowRadius:0
       const local=regions[pass]
       if(refresh){
