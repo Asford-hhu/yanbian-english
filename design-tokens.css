@@ -394,27 +394,27 @@
       0 0 28px -18px rgba(154, 138, 214, .32) !important;
   }
   :root[data-theme="dark"] .dh .dh-verdict__main {
-    background-color: rgba(24, 22, 58, .50) !important;
+    background-color: rgba(24, 22, 58, .54) !important;
     background-image:
-      radial-gradient(80% 110% at 100% 0%, rgba(150, 132, 230, .34) 0%, rgba(150, 132, 230, 0) 66%),
-      radial-gradient(74% 100% at 0% 100%, rgba(79, 200, 235, .20) 0%, rgba(79, 200, 235, 0) 70%),
-      radial-gradient(70% 90% at 50% 118%, rgba(128, 96, 220, .18) 0%, rgba(128, 96, 220, 0) 72%),
-      linear-gradient(135deg, rgba(84, 68, 190, .26) 0%, rgba(23, 23, 56, .56) 50%, rgba(24, 66, 94, .22) 100%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(132%) !important;
-    backdrop-filter: blur(18px) saturate(132%) !important;
-    border: 1px solid rgba(190, 170, 255, .18) !important;
+      radial-gradient(80% 110% at 100% 0%, rgba(150, 132, 230, .26) 0%, rgba(150, 132, 230, 0) 66%),
+      radial-gradient(74% 100% at 0% 100%, rgba(79, 200, 235, .14) 0%, rgba(79, 200, 235, 0) 70%),
+      radial-gradient(70% 90% at 50% 118%, rgba(128, 96, 220, .13) 0%, rgba(128, 96, 220, 0) 72%),
+      linear-gradient(135deg, rgba(80, 66, 180, .20) 0%, rgba(23, 23, 56, .60) 50%, rgba(24, 60, 86, .16) 100%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(126%) !important;
+    backdrop-filter: blur(18px) saturate(126%) !important;
+    border: 1px solid rgba(190, 170, 255, .14) !important;
     box-shadow:
-      inset 0 1px 0 rgba(226, 240, 255, .18),
-      inset 0 0 0 1px rgba(139, 92, 246, .10),
-      inset 0 -28px 46px -36px rgba(79, 216, 255, .22),
-      0 0 0 1px rgba(139, 92, 246, .14),
-      0 0 22px -10px rgba(139, 92, 246, .40),
-      0 0 40px -22px rgba(79, 216, 255, .28),
-      0 22px 44px -26px rgba(2, 3, 14, .85) !important;
+      inset 0 1px 0 rgba(226, 240, 255, .12),
+      inset 0 0 0 1px rgba(139, 92, 246, .08),
+      inset 0 -28px 46px -36px rgba(79, 216, 255, .12),
+      0 0 0 1px rgba(139, 92, 246, .10),
+      0 0 18px -12px rgba(139, 92, 246, .22),
+      0 0 32px -24px rgba(79, 216, 255, .12),
+      0 22px 44px -26px rgba(2, 3, 14, .88) !important;
   }
   :root[data-theme="dark"] .dh .dh-verdict__main::before {
-    background: linear-gradient(90deg, rgba(167, 139, 250, 0), rgba(180, 150, 255, .95) 30%, rgba(79, 216, 255, .95) 70%, rgba(79, 216, 255, 0));
-    opacity: .50;
+    background: linear-gradient(90deg, rgba(167, 139, 250, 0), rgba(170, 145, 240, .80) 30%, rgba(90, 200, 228, .80) 70%, rgba(79, 216, 255, 0));
+    opacity: .34;
   }
   :root[data-theme] .dh .dh-verdict__row { gap: 8px !important; }
   :root[data-theme] .dh .dh-verdict__t {
