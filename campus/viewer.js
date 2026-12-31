@@ -1,4 +1,4 @@
-import {fitPorch,fitWalk,entrance,doorViews} from './kejian13.js?rev=13c'
+import {fitPorch,fitWalk,entrance,doorViews} from './kejian13.js?rev=13e'
 import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
@@ -67,7 +67,7 @@ async function start(){
  const physics=world(data)
  const gardenStart=data.spot.length
  for(const [id,label,x,y,z,tx,ty,tz,f] of [...gardenViews,...doorViews]){
-   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan'].includes(id),f,'GARDEN'])
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail'].includes(id),f,'GARDEN'])
  }
  const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
  const isEntry=i=>isGarden(i)&&i>=gardenStart+gardenViews.length
@@ -170,7 +170,7 @@ async function start(){
  $('progress').textContent='正在铺设园路、处理光影…'
  const planted=plantedMeshes(data.meshes)
  const nearLeaves=nearbyFoliage(T,data.meshes)
- entrance(scene,material,materials)
+ const updateKejianDoor=entrance(scene,material,materials)
  let breezeVisible=false
  for(const [name,off,count,len,instances] of planted.meshes){
   if(!instances.length)continue
@@ -852,6 +852,7 @@ async function start(){
     dirty=true
     if(opening===target)resetMirror=true
   }
+  if(updateKejianDoor(pos,dt))dirty=true
   const wetAnimation=weather.tick(Math.min(.25,elapsed),high)
   if(weather.refreshSurface)dirty=resetMirror=true
   if(!dirty){
