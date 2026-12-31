@@ -1,4 +1,4 @@
-import {fitPorch,fitWalk,entrance,doorViews} from './kejian13.js?rev=13e'
+import {fitPorch,fitWalk,entrance,doorViews,entryTrees} from './kejian13.js?rev=14c'
 import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
@@ -6,7 +6,7 @@ import {planting,plantedMeshes} from './planting.js?rev=ed3b00f94a'
 import {detailAtlas} from './finishes.js?rev=baf26a5c25'
 import {gardenFinish} from './gardens.js?rev=bc8c4741f4'
 import {weatherLayer,weatherInputs} from './weather.js?rev=d1581b366f'
-import {visibility} from './visibility.js?rev=b51d1d1e6a'
+import {visibility} from './visibility.js?rev=14c'
 import {chestRig,damp,groundMotion,newGroundState} from './chest.js?rev=v06-dot-controls-1228a'
 import {connectAlbum,selectPhoto} from './album.js?rev=v061-j05'
 import {canopy} from './canopy.js?rev=eb75d04781'
@@ -67,7 +67,7 @@ async function start(){
  const physics=world(data)
  const gardenStart=data.spot.length
  for(const [id,label,x,y,z,tx,ty,tz,f] of [...gardenViews,...doorViews]){
-   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail'].includes(id),f,'GARDEN'])
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail','kway','kair','kramp'].includes(id),f,'GARDEN'])
  }
  const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
  const isEntry=i=>isGarden(i)&&i>=gardenStart+gardenViews.length
@@ -169,6 +169,7 @@ async function start(){
  const matrix=new T.Matrix4()
  $('progress').textContent='正在铺设园路、处理光影…'
  const planted=plantedMeshes(data.meshes)
+ planted.forecourt=entryTrees
  const nearLeaves=nearbyFoliage(T,data.meshes)
  const updateKejianDoor=entrance(scene,material,materials)
  let breezeVisible=false
@@ -201,7 +202,7 @@ async function start(){
   const ground=name==='LAND|草坪与道路',yard=name==='GREEN|庭园',court=name==='SCOURT|南区教学庭院'
   const curb=name==='V05|校道·标线与侧石'
   const xyz=geo.attributes.position.array
-  fitPorch(name,xyz,instances[0])
+  fitPorch(name,xyz,instances[0],ids,materialKeys)
   // 远景叶片是五顶点叶组，保持叶柄、枝条和簇的包围范围，收窄过大的硬边叶尖。
   if(name.startsWith('VEG|tree|')&&name.endsWith('|far')){
     for(let i=0;i+4<count;){
@@ -372,9 +373,9 @@ async function start(){
  function prepare(view,mirror=false){
    const casting=renderer.shadowMap.needsUpdate?shadowReach:0
    const cut=renderer.localClippingEnabled
-   const frustum=space.select(view,pos,high,cut,casting,mirror&&!casting)
+   const frustum=space.select(view,pos,high&&!travelling,cut,casting,mirror&&!casting,travelling)
    if(view===cam)breezeVisible=!cut&&!easy.matches&&nearLeaves(frustum,pos)
-   leaves(pos,$('sky').selectedIndex,high,cut,frustum,casting,mirror&&!casting)
+   leaves(pos,$('sky').selectedIndex,high&&!travelling,cut,frustum,casting,mirror&&!casting)
  }
  function refresh(){
   const h=Math.max(0,pos.z-21),r=Math.min(350,(pos.z<6?39:64)+h*1.2)
@@ -719,13 +720,14 @@ async function start(){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.k)}
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.k)
  }
- // 沿用两档的原生静止和运动尺寸。短时长帧不再永久降低高清档的运动分辨率。
+ let motionTime=0,motionSamples=0,motionLevel=0
  canvas.style.transformOrigin='left bottom'
  canvas.style.willChange='transform'
  function pixelBudget(){
    const side=Math.max(1,innerWidth,innerHeight)
    const full=Math.min(devicePixelRatio,high?1.7:1.1,(high?2140:1230)/side)
-   const ratio=travelling?Math.min(full,(high?1500:960)/side):full
+   const cap=high?1240-motionLevel*145:912-motionLevel*84
+   const ratio=travelling?Math.min(full,cap/side):full
    const width=Math.max(1,Math.floor(innerWidth*full)),height=Math.max(1,Math.floor(innerHeight*full))
    if(canvas.width!==width||canvas.height!==height)renderer.setDrawingBufferSize(width,height,1)
    const w=Math.max(1,Math.floor(innerWidth*ratio+1e-7)),h=Math.max(1,Math.floor(innerHeight*ratio+1e-7))
@@ -834,7 +836,19 @@ async function start(){
     lastInput=t;dirty=true
   }
   const active=t-lastInput<195
+  // Motion has a separate render budget. Steady frames keep the selected full resolution.
+  if(travelling&&active&&elapsed>0&&elapsed<.18){
+    motionTime+=elapsed;motionSamples++
+    if(motionTime>.52){
+      const mean=motionTime/motionSamples
+      const next=mean>.025?Math.min(2,motionLevel+1):mean<.013?Math.max(0,motionLevel-1):motionLevel
+      if(next!==motionLevel){motionLevel=next;pixelBudget();dirty=true}
+      motionTime=0;motionSamples=0
+    }
+  }
   if(active!==travelling){
+    motionTime=0;motionSamples=0
+    if(active)motionLevel=0
     travelling=active
     if(!active)resetMirror=true
     pixelBudget();dirty=true
@@ -872,7 +886,7 @@ async function start(){
   if(last.distanceTo(pos)>(pos.z>40?23:12))refresh()
   springFlowClock.value=Math.max(0,(t-springFlowEpoch)*.001)
   weather.capture(prepare,high)
-  poolView.update(t,high,resetMirror,travelling,prepare,foot)
+  poolView.update(t,high&&!travelling,resetMirror,travelling,prepare,foot)
   resetMirror=false
   prepare(cam)
   poi=data.portal.find(([x,y,z])=>Math.hypot(pos.x-x,pos.y-y,pos.z-z-1.62)<2.3)

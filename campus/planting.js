@@ -140,7 +140,7 @@ function foliage(scene,mat,name){
   return {spray,add}
 }
 
-export function planting(scene,material,pal,u,{meshes,roots},space){
+export function planting(scene,material,pal,u,{meshes,roots,forecourt},space){
   for(const [name,,,,poses] of meshes){
     if(!name.startsWith('香樟')||!poses.length)continue
     const twig=batch(scene,material,pal,'V09|林下'+name)
@@ -467,5 +467,21 @@ export function planting(scene,material,pal,u,{meshes,roots},space){
     green.spray([x,y,.147],r(.27,.58),r(.29,.49),rnd()*TAU,r(-.3,.49),14,1.01)
   }
   finish()
+  if(forecourt){
+    region('克俭楼 · 入口树池')
+    for(const [x,y,z,h,w] of forecourt){
+      // Use the actual leaning trunk as the upper attachment for the three braces.
+      let anchor
+      const trunk={...wood,shaft(lo,hi,...args){
+        if(!anchor&&hi[2]>z+1.4)anchor=hi
+        wood.shaft(lo,hi,...args)
+      }}
+      matureTree(trunk,green,x,y,z,h,w)
+      if(anchor)stay(anchor[0],anchor[1],z,Math.min(.93,(anchor[2]-z)/2.15))
+      grassClumps(low,x,y,z+.016,.94,.68,109,.091)
+      scatter(x,y,z+.017,.86,.683,42)
+    }
+    finish()
+  }
   return mat
 }

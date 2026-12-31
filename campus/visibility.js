@@ -98,17 +98,17 @@ export function visibility(){
   }
 
   // 反射使用镜像相机。只在重建日照时保留视野以外、仍能投影到身边的物件。
-  function select(camera,eye,high,cut,shadowRadius=0,mirror=false){
+  function select(camera,eye,high,cut,shadowRadius=0,mirror=false,moving=false){
     camera.updateMatrixWorld()
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const scale=mirror?.55:high?1:.73
+    const scale=mirror?.55:moving?.62:high?1:.73
     const skyView=eye.z>91
     const garden=!cut&&eye.z<8&&eye.x>-171&&eye.x<-98&&eye.y>-49&&eye.y<49
-    const range=mirror?(garden?60:88):Infinity
+    const range=mirror?(garden?60:88):garden&&moving?90:Infinity
     const pass=mirror?1:0
     const last=cache[pass]
-    const refresh=last.high!==high||last.cut!==cut||last.sky!==skyView||last.garden!==garden||eye.distanceToSquared(last)>step*step
-    if(refresh)Object.assign(last,{x:eye.x,y:eye.y,z:eye.z,high,cut,sky:skyView,garden})
+    const refresh=last.moving!==moving||last.high!==high||last.cut!==cut||last.sky!==skyView||last.garden!==garden||eye.distanceToSquared(last)>step*step
+    if(refresh)Object.assign(last,{x:eye.x,y:eye.y,z:eye.z,high,moving,cut,sky:skyView,garden})
     for(const {body,pane,box} of buildings){
       const detail=body.userData.detailRange
       const limit=detail?Math.min(detail*scale,range):garden?Math.min(range,high?132:115):range
