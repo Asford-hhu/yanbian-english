@@ -58,6 +58,13 @@ const endY=front+2*tread
 const beds=[[-3.64,43.81,7.45,1.9],[3.54,43.8,7.32,2.02],
  [-7.29,42.98,6.33,2.05],[7.68,43.34,5.44,1.98],[-4.4,34.42,5.05,1.58],[4.49,34.7,5.14,1.66]]
 export const entryTrees=beds.map(([x,y,h,w])=>[...point(x,y,.035),h,w])
+const sections=18,sideRadius=46.28,sideWidth=1.66
+const rails=k=>k===1?[-.76,.76]:[-.76]
+// Use the same arc for the coping, steel tubes and collision surfaces.
+export function ramp(k,t,across=0,lift=0){
+ const x=half+6.4*t,y=Math.sqrt(sideRadius*sideRadius-x*x)
+ return point(k*x,y+across,landing+(.068-landing)*t+lift)
+}
 let road=[]
 function entryFloors(w){
  // Keep the existing centre line and its joins with the grey side roads.
@@ -69,9 +76,14 @@ function entryFloors(w){
  for(let i=0;i<2;i++)floor(0,front+(i+.5)*tread,paving+(i+1)*riser,half*2,tread)
  floor(0,(endY+48.58)/2,landing,half*2,48.58-endY)
  floor(0,49.84,landing,5.47,2.52,.18-landing)
- for(const k of [-1,1]){
-  floor(k*(half+2.72),46.32,landing,2.04,5.44,.18-landing,a-k*Math.PI/2)
-  for(let j=0;j<5;j++)w.solid.push([...point(k*(half+.24+j*1.17),45.31,.1),1.19,.068,1.07,a])
+ for(const k of [-1,1])for(let i=0;i<sections;i++){
+  const p=ramp(k,i/sections),q=ramp(k,(i+1)/sections)
+  const dx=q[0]-p[0],dy=q[1]-p[1],angle=Math.atan2(dy,dx),d=Math.hypot(dx,dy)
+  w.floor.push([(p[0]+q[0])/2,(p[1]+q[1])/2,p[2],sideWidth+.09,6.4/sections,q[2]-p[2],a-k*Math.PI/2])
+  for(const offset of rails(k)){
+   const center=ramp(k,(i+.5)/sections,offset)
+   w.solid.push([...center,d+.013,.056,.91,angle])
+  }
  }
  for(const [x,y] of beds)w.solid.push([...point(x,y,.025),.18,.18,2.2,a])
  for(const k of [-1,1])w.solid.push([...point(k*3.03,33.35,.012),.12,.12,.61,a])
@@ -157,19 +169,34 @@ function forecourt(scene,mat,pal){
  g.use('granite',51,'#706d65')
  g.quad(point(-2.74,48.57,landing),point(2.74,48.57,landing),point(2.74,51.1,.181),point(-2.74,51.1,.181))
  for(const k of [-1,1]){
-  const side=(d,y,z=0)=>point(k*(half+d),y,landing-(landing-.18)*d/5.44+z)
-  g.use('limestone',0,'#595751')
-  g.quad(side(0,45.3),side(5.44,45.3),side(5.44,47.34),side(0,47.34))
-  g.quad(side(0,45.3),side(5.44,45.3),point(k*(half+5.44),45.3,0),point(k*half,45.3,0))
-  for(const y of (k===1?[45.38,47.22]:[45.38])){
-   g.use('steel',3,'#dddcd6')
-   for(let i=0;i<=5;i++){
-    const d=.075+i*1.058
-    g.shaft(side(d,y),side(d,y,.884),.019,.019,9)
-    g.shaft(side(d,y),side(d,y,.048),.052,.047,10)
+  const w=sideWidth/2
+  for(let j=0;j<sections;j++){
+   const side=(u,z=0)=>ramp(k,j/sections,u,z)
+   const next=(u,z=0)=>ramp(k,(j+1)/sections,u,z)
+   g.use('limestone',0,'#595751')
+   g.quad(side(-w),next(-w),next(w),side(w),.97+.045*Math.cos(2.5*j))
+   for(const b of [-w,w]){
+    g.quad(side(b),next(b),[...next(b).slice(0,2),0],[...side(b).slice(0,2),0])
    }
-   for(const z of [.298,.566,.89])g.shaft(side(.075,y,z),side(5.365,y,z),z>.8?.027:.017,z>.8?.027:.017,10)
+   for(const u of rails(k)){
+    g.use('steel',3,'#dddcd6')
+    if(j%3===0){
+     g.shaft(side(u),side(u,.89),.019,.019,9)
+     g.shaft(side(u),side(u,.044),.045,.044,10)
+    }
+    if(j===sections-1){
+     g.shaft(next(u),next(u,.89),.019,.019,9)
+     g.shaft(next(u),next(u,.044),.045,.044,10)
+    }
+    for(const z of [.298,.566,.89]){
+     const r=z>.8 ? .027 : .017
+     g.shaft(side(u,z),next(u,z),r,r,9)
+    }
+   }
   }
+  const A=ramp(k,1,-w),B=ramp(k,1,w)
+  g.use('limestone',0,'#58554e')
+  g.quad(A,B,[B[0],B[1],0],[A[0],A[1],0])
  }
  g.add(true)
  // A single mesh carries the individual paver faces so the draw count stays constant.
@@ -368,5 +395,6 @@ export const doorViews=[
  ['kstone','克俭楼 · 三级石阶',...point(.16,40.35,1.86),...point(0,46.83,.72),36],
  ['kway','克俭楼 · 广场人行带',...point(-.12,29.8,4.63),...point(0,41.95,.72),44],
  ['kair','展演广场 · 俯瞰环路',-1,-18.8,62,0,24.2,0,56],
- ['kramp','克俭楼 · 侧廊坡道',...point(5.7,41.44,2.1),...point(4.61,46.62,.93),59],
- ['kgrate','克俭楼 · 路面嵌条与排水箅',...point(.44,33.61,1.71),...point(-.28,37.35,.065),49]]
+ ['kramp','克俭楼 · 侧廊坡道',...point(6.01,41.07,1.91),...point(6.61,45.68,.93),56],
+ ['kgrate','克俭楼 · 路面嵌条与排水箅',...point(.44,33.61,1.71),...point(-.28,37.35,.065),49],
+ ['kreturn','克俭楼 · 坡道回望正门',...point(11.3,44.87,1.75),...point(4.88,46.07,1.19),61]]
