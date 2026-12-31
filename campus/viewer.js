@@ -1,3 +1,4 @@
+import {fitPorch,fitWalk,entrance,doorViews} from './kejian13.js?rev=13c'
 import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
@@ -62,12 +63,14 @@ async function start(){
  const extra=new Set(data.extraMeshes)
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
+ fitWalk(data,[west,east,upper])
  const physics=world(data)
  const gardenStart=data.spot.length
- for(const [id,label,x,y,z,tx,ty,tz,f] of gardenViews){
-   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth'].includes(id),f,'GARDEN'])
+ for(const [id,label,x,y,z,tx,ty,tz,f] of [...gardenViews,...doorViews]){
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan'].includes(id),f,'GARDEN'])
  }
  const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
+ const isEntry=i=>isGarden(i)&&i>=gardenStart+gardenViews.length
  if(data.decorativeStone){
    const {addStoneInscription}=await import('./stone_art.js?rev=7f76e64d')
    const art=await addStoneInscription(T,scene,data.decorativeStone)
@@ -167,6 +170,7 @@ async function start(){
  $('progress').textContent='正在铺设园路、处理光影…'
  const planted=plantedMeshes(data.meshes)
  const nearLeaves=nearbyFoliage(T,data.meshes)
+ entrance(scene,material,materials)
  let breezeVisible=false
  for(const [name,off,count,len,instances] of planted.meshes){
   if(!instances.length)continue
@@ -197,6 +201,7 @@ async function start(){
   const ground=name==='LAND|草坪与道路',yard=name==='GREEN|庭园',court=name==='SCOURT|南区教学庭院'
   const curb=name==='V05|校道·标线与侧石'
   const xyz=geo.attributes.position.array
+  fitPorch(name,xyz,instances[0])
   // 远景叶片是五顶点叶组，保持叶柄、枝条和簇的包围范围，收窄过大的硬边叶尖。
   if(name.startsWith('VEG|tree|')&&name.endsWith('|far')){
     for(let i=0;i+4<count;){
@@ -508,6 +513,7 @@ async function start(){
      $('sky').selectedIndex=photo===5?1:photo===6?2:0
      $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'gym'
    }
+   else if(isEntry(i))$('trail').value='gallery'
    else if(isGarden(i))$('trail').value='garden'
    else if(i>=data.photoEnd)$('trail').value='gym'
    else if(name.includes('左梯后台'))$('trail').value='backstage'
@@ -543,7 +549,8 @@ async function start(){
  }
  const sceneIds=data.spot.map((s,i)=>i)
  for(const [label,ids] of [
-    ['生物园与禾雀花 · 实景对照',sceneIds.filter(isGarden)],
+    ['克俭楼 · 展演广场正门',sceneIds.filter(isEntry)],
+    ['生物园与禾雀花 · 实景对照',sceneIds.filter(i=>isGarden(i)&&!isEntry(i))],
     ['光影集 · 同机位',photoIds],
     ['行健楼 · 大厅与场室',sceneIds.filter(i=>i>=data.photoEnd&&!photoSpot(i)&&!isGarden(i))],
     ['校园漫游',sceneIds.slice(0,data.photoStart)]]){
