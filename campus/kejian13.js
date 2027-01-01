@@ -1,7 +1,7 @@
 import * as T from './three.module.js'
-import {fitUpper,square,squareWalk,atCrossing} from './plaza.js?rev=15w'
+import {fitUpper,square,squareWalk,atCrossing} from './plaza.js?rev=16b'
 import {batch} from './gardens.js?rev=bc8c4741f4'
-import {a,c,s,point,entryY,hallWalk,clearGlass,dining,landing} from './dining.js?rev=15w'
+import {a,c,s,point,entryY,hallWalk,clearGlass,dining,landing} from './dining.js?rev=16b'
 export {point}
 // Fit the upper porch to the plan line without relocating the south door or the approach.
 function adjust(x,y,z){
@@ -13,6 +13,13 @@ export function fitPorch(name,xyz,m,ids,keys){
  if(name==='LAND|草坪与道路'&&ids){
   for(let i=0;i<ids.length;i++){
    const x=Math.abs(xyz[3*i]),y=xyz[3*i+1]
+   // The coarse original kerb crosses the four new fan entrances.
+   // Lower its top as a whole, including long segments spanning a path.
+   if(keys[ids[i]]==='limestone'&&Math.abs(xyz[3*i+2]-.094)<.0001&&
+      y>4&&y<32.3&&x<28.7&&Math.abs(Math.hypot(x,y-7)-26.9)<2.05){
+    xyz[3*i+2]=.036
+    continue
+   }
    if(keys[ids[i]]==='limestone'&&x<6.89&&y>42.49&&y<46.78)xyz[3*i+2]-=.17
    if(keys[ids[i]]==='limestone'&&atCrossing(xyz[3*i],y))xyz[3*i+2]-=.145
   }
@@ -91,8 +98,10 @@ function entryFloors(w){
  for(const b of road)b[2]=.068
  const floor=(x,y,z,wid,depth,rise=0,t=a)=>w.floor.push([...point(x,y,z),wid,depth,rise,t])
  floor(0,(30.34+front)/2,paving,routeWidth,front-30.34)
- for(let i=0;i<2;i++)floor(0,front+(i+.5)*tread,paving+(i+1)*riser,half*2,tread)
- floor(0,(endY+entryY)/2,landing,half*2,entryY-endY)
+ // The solver pads floors by .028. Match the projecting .012 stone nosing.
+ const inset=.028-.012
+ for(let i=0;i<2;i++)floor(0,front+(i+.5)*tread+inset,paving+(i+1)*riser,half*2,tread)
+ floor(0,(endY+entryY+inset)/2,landing,half*2,entryY-endY-inset)
  for(const k of [-1,1])for(let i=0;i<sections;i++){
   const p=ramp(k,i/sections),q=ramp(k,(i+1)/sections)
   const dx=q[0]-p[0],dy=q[1]-p[1],angle=Math.atan2(dy,dx),d=Math.hypot(dx,dy)
@@ -142,7 +151,7 @@ function forecourt(scene,mat,pal){
   const x=p[0]+.5*((1-t)**2*(l[0]-p[0])+t*t*(h[0]-p[0]))
   const y=p[1]+.5*((1-t)**2*(l[1]-p[1])+t*t*(h[1]-p[1]))
   const d=Math.abs(c*x+s*y)
-  return [x,y,(d<2.64&&c*y-s*x>34) ? .098 : .078]
+  return [x,y,(d<2.64&&c*y-s*x>34)||atCrossing(x,y) ? .098 : .078]
  }
  band.use('limestone',0,'#cfc6b2')
  for(let i=0;i<ends.length;i++){
@@ -163,7 +172,7 @@ function forecourt(scene,mat,pal){
   const y=front+tread*i,low=paving+i*riser,top=low+riser
   g.use('black',0,'#4b463f')
   face(g,-half,half,y+.004,.003,top)
-  rect(g,-half,half,y,y+tread,top-.006)
+  rect(g,-half,half,y-.012,y+tread,top-.006)
   for(const x of [-half,half])g.quad(point(x,y,.004),point(x,y+tread,.004),point(x,y+tread,top),point(x,y,top))
   for(let j=-14;j<14;j++){
    const x=j*.38
@@ -253,15 +262,16 @@ function forecourt(scene,mat,pal){
  }
  for(const k of [-1,1]){
   const x=k*edge
-  for(let i=0;i<46;i++){
+  for(let i=0;i<Math.ceil((front-start)/.295);i++){
    const y=start+i*.295
    if(y>=front)break
    const crossing=y>=36.28&&y<42.35
    const z=crossing ? .092 : .114
    path.use('granite',51,crossing?'#918778':'#635e51')
    rect(path,x-.071,x+.071,y+.003,Math.min(front,y+.292),z,tone(.25))
-   path.quad(point(x-.071,y,.008),point(x-.071,y,z),point(x-.071,y+.292,z),point(x-.071,y+.292,.008))
-   path.quad(point(x+.071,y,.008),point(x+.071,y,z),point(x+.071,y+.292,z),point(x+.071,y+.292,.008))
+   const end=Math.min(front,y+.292)
+   path.quad(point(x-.071,y,.008),point(x-.071,y,z),point(x-.071,end,z),point(x-.071,end,.008))
+   path.quad(point(x+.071,y,.008),point(x+.071,y,z),point(x+.071,end,z),point(x+.071,end,.008))
   }
  }
  // Cast-iron slots set slightly left of the centre of the inner line.

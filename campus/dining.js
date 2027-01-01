@@ -3,6 +3,8 @@ import {batch} from './gardens.js?rev=bc8c4741f4'
 
 // Local X follows the front of the hall. Increasing Y goes into the dining room.
 export const a=.5049003653,c=Math.cos(a),s=Math.sin(a)
+// Shared by the gallery paths and the direction of the brick courses.
+export const leftAngle=1.265159875,rightAngle=1.16166049
 export const point=(x,y,z)=>[c*x-s*y,s*x+c*y,z]
 export const entryY=48.365,landing=.416
 const wing=6.269,levelEnd=49.28,gradeEnd=54.46
@@ -460,10 +462,14 @@ function hallLight(mat){
     outgoingLight*=.75+.24*weathering+.13*run;
     if(tex==5.)outgoingLight*=.85+.27*grain;
    }
-   if(style==74.||style==75.){
+   if(style==74.||style==75.||(style>=77.&&style<=79.)){
     vec2 d=campusPoint.xy-vec2(0.,7.);
     float radius=length(d);
-    vec2 field=style==74.?vec2(atan(d.x,d.y)*floor(radius*3.8)*.31831,radius*5.):vec2(dot(axis,d)*4.6,dot(inward,d)*9.3);
+    vec2 along=inward;
+    if(style==77.)along=vec2(-${Math.sin(leftAngle)},${Math.cos(leftAngle)});
+    if(style==78.)along=vec2(${Math.sin(rightAngle)},${Math.cos(rightAngle)});
+    if(style==79.)along=vec2(axis.y,axis.x);
+    vec2 field=style==74.?vec2(atan(d.x,d.y)*floor(radius*3.8)*.31831,radius*5.):vec2(dot(vec2(along.y,-along.x),d)*4.6,dot(along,d)*9.3);
     vec2 fw=fwidth(field);
     field.x+=.5*mod(floor(field.y),2.);
     vec2 seam=abs(fract(field)-.5);

@@ -1,4 +1,4 @@
-import {point,a,c,s} from './dining.js?rev=15w'
+import {point,a,c,s,leftAngle,rightAngle} from './dining.js?rev=16b'
 import {batch,seed8} from './gardens.js?rev=bc8c4741f4'
 
 // The central three hipped roofs abut two continuous tiled wings, as in QY-037.
@@ -74,14 +74,19 @@ const flare=t=>[2.85+4.22*(1-Math.cos(t)),46.81-4.28*Math.sin(t)]
 const roadZ=y=>y<=46.87?.079:y<47.8?.079+(y-46.87)*.1:y<=52.43?.172:.172-(y-52.43)*.136
 // In QY-033 and QY-037 the two inner paths and the two crossings through
 // the ring have straight sides. The stone fan is centred 7 m above the origin.
-const sideAngle=1.131,sideOffset=2.52
-const bedEdges=r=>[
- a+Math.asin((7*s-2.54)/r),a+Math.asin((7*s+2.54)/r),
- sideAngle+Math.asin((sideOffset-2.41)/r),sideAngle+Math.asin((sideOffset+2.41)/r)
-]
+// Keep the two ends fixed. The centreline runs directly from the stone fan
+// to the gap between gallery posts. Offsets are normal to that line.
+function axis(angle,offset){
+ return {angle,offset,sn:Math.sin(angle),cs:Math.cos(angle)}
+}
+const left=axis(leftAngle,-.8332135),right=axis(rightAngle,1.755489)
+const side=k=>k<0?left:right
+const inner=axis(a,7*s)
+const border=(axis,r,u)=>axis.angle+Math.asin((axis.offset+u)/r)
 function bedAngle(i,r,f){
- const [p,q,l,h]=bedEdges(r)
- const from=[-1.49,-l,-p,q,h][i],to=[-h,-q,p,l,1.49][i]
+ const p=border(inner,r,-2.50),q=border(inner,r,2.50)
+ const from=[-1.49,-border(left,r,-2.35),-p,q,border(right,r,2.35)][i]
+ const to=[-border(left,r,2.35),-q,p,border(right,r,-2.35),1.49][i]
  return from+(to-from)*f
 }
 function bedPoint(i,f,t,z){
@@ -90,22 +95,22 @@ function bedPoint(i,f,t,z){
  const b=bedAngle(i,r,f)
  return [r*Math.sin(b),7+r*Math.cos(b),z]
 }
-const sn=Math.sin(sideAngle),cs=Math.cos(sideAngle)
 export function crossing(k,u,v,z){
  if(!k){const [x,y]=point(u,v,z);return [-x,y,z]}
- const d=sideOffset+u+Math.max(0,v-35)*(k<0?.263:.064)
+ const {sn,cs,offset}=side(k),d=offset+u
  return [k*(v*sn+d*cs),7+v*cs-d*sn,z]
 }
 export function atCrossing(x,y){
  if(y<12||y>40)return false
  if(x>0&&Math.abs(c*x-s*y)<2.6&&s*x+c*y>30)return true
+ const {sn,cs,offset}=side(x)
  const v=sn*Math.abs(x)+cs*(y-7)
- return v>26&&v<41&&Math.abs(cs*Math.abs(x)-sn*(y-7)-sideOffset-Math.max(0,v-35)*(x<0?.263:.064))<2.56
+ return v>26&&v<41&&Math.abs(cs*Math.abs(x)-sn*(y-7)-offset)<2.57
 }
 // Each strip shares its four corners with the walking surface.
 function links(draw){
  for(const k of [-1,0,1]){
-  const start=k?24.48:30.34,end=k?(k<0?44.67:44.3):42.51
+  const start=k?24.48:30.34,end=k?(k<0?44.83:44.3):42.51
   const count=Math.ceil((end-start)/.46)
   const v=i=>start+i*(end-start)/count
   const z=y=>.088+(k?.061*Math.max(0,(y-38)/(end-38)):0)
@@ -117,18 +122,34 @@ function crossingPaving(g){
   const strip=(l,r,lift=0)=>g.quad(crossing(k,l,v,z+lift),crossing(k,r,v,z+lift),
     crossing(k,r,w,h+lift),crossing(k,l,w,h+lift))
   const width=k?2.35:2.49
-  g.use('courtpave',75,'#755441')
+  g.use('courtpave',k<0?77:k>0?78:79,'#755441')
   strip(-width,width)
   g.use('granite',0,'#978977')
   for(const j of [-1,1])strip(j*(width-.109),j*width,.004)
-  if(i%4===2)g.quad(crossing(k,-width,v,z+.003),crossing(k,width,v,z+.003),
-    crossing(k,width,v+.05,z+.003),crossing(k,-width,v+.05,z+.003),.75)
+  if(i%4===2){
+   const edge=width-.109,top=z+.003+.05*(h-z)/(w-v)
+   g.quad(crossing(k,-edge,v,z+.003),crossing(k,edge,v,z+.003),
+    crossing(k,edge,v+.05,top),crossing(k,-edge,v+.05,top),.75)
+  }
  })
+ // One curved threshold at each walkway. The stone edges terminate on
+ // the same circle as the plaza instead of overlapping an old chord.
+ for(const [lane,sign,width] of [[left,-1,2.35],[inner,-1,2.5],[inner,1,2.5],[right,1,2.35]]){
+  const p=(i,r,z)=>{
+   const t=border(lane,r,width*(i/16-1))
+   return [sign*r*Math.sin(t),7+r*Math.cos(t),z]
+  }
+  g.use('granite',0,'#b9b19e')
+  for(let i=0;i<32;i++){
+   g.quad(p(i,24.57,.15),p(i,25.05,.15),p(i+1,25.05,.15),p(i+1,24.57,.15),i%2?.95:1)
+   g.quad(p(i,25.05,.15),p(i,25.05,.075),p(i+1,25.05,.075),p(i+1,25.05,.15))
+  }
+ }
 }
 export function squareWalk(w){
  links((k,v,q,z,h)=>{
   const [x,y]=crossing(k,0,(v+q)/2,z)
-  w.floor.push([x,y,z,k?4.7:4.98,q-v+.006,h,k?-k*sideAngle:-a])
+  w.floor.push([x,y,z,k?4.7:4.98,q-v+.006,h-z,k?-k*side(k).angle:-a])
  })
  for(let i=0;i<20;i++){
   const [x,p]=flare(i*Math.PI/40),[u,q]=flare((i+1)*Math.PI/40)
