@@ -1,4 +1,4 @@
-import {point,a,c,s,leftAngle,rightAngle} from './dining.js?rev=16b'
+import {point,a,c,s,leftAngle,rightAngle,lip,course,roadCourse,innerLine,outerLine} from './dining.js?rev=17'
 import {batch,seed8} from './gardens.js?rev=bc8c4741f4'
 
 // The central three hipped roofs abut two continuous tiled wings, as in QY-037.
@@ -83,55 +83,149 @@ const left=axis(leftAngle,-.8332135),right=axis(rightAngle,1.755489)
 const side=k=>k<0?left:right
 const inner=axis(a,7*s)
 const border=(axis,r,u)=>axis.angle+Math.asin((axis.offset+u)/r)
+// QY-033 / QY-037. Lay the courses out from the fan, then cut them at
+// the straight sides of each path. The door's local u has the opposite sign.
+export const doorV=(u,r)=>7*c+Math.sqrt(r*r-(u-inner.offset)**2)
+function pavingV(k,u,r){
+ return k?Math.sqrt(r*r-(side(k).offset+u)**2):doorV(u,r)
+}
 function bedAngle(i,r,f){
  const p=border(inner,r,-2.50),q=border(inner,r,2.50)
- const from=[-1.49,-border(left,r,-2.35),-p,q,border(right,r,2.35)][i]
- const to=[-border(left,r,2.35),-q,p,border(right,r,-2.35),1.49][i]
+ const from=[-1.615,-border(left,r,-2.35),-p,q,border(right,r,2.35)][i]
+ const to=[-border(left,r,2.35),-q,p,border(right,r,-2.35),1.615][i]
  return from+(to-from)*f
 }
 function bedPoint(i,f,t,z){
- const angle=bedAngle(i,27,f)
- const r=25.14+t*(4.27+1.52*angle*angle)
+ const r=25.14+t*(innerLine-.16-25.14)
  const b=bedAngle(i,r,f)
- return [r*Math.sin(b),7+r*Math.cos(b),z]
+ return ringPoint(b,r,z)
+}
+// The construction plan shows a common centre for the fan, the planted
+// strip and the two white lines. Beyond the outer crossings, meet the
+// original side streets tangentially, keeping their end points and width.
+const tangent=1.34,roadEnd=1.74,streetX=36.8889,streetY=.4444
+const midLine=(innerLine+outerLine)/2
+function ringPoint(t,r,z){
+ if(Math.abs(t)<=tangent)return [r*Math.sin(t),7+r*Math.cos(t),z]
+ const u=(Math.abs(t)-tangent)/(roadEnd-tangent)
+ const x=r*Math.sin(tangent),y=7+r*Math.cos(tangent),dy=y-streetY
+ const end=streetX+r-midLine
+ return [Math.sign(t)*(x+(end-x)*u*u*(3-2*u)+dy/Math.tan(tangent)*u*(1-u)**2),y-dy*u,z]
+}
+function ringSurface(g){
+ const strip=(a,b,r,R,z,Z=z,shade=1)=>g.quad(ringPoint(a,r,z),ringPoint(a,R,Z),
+  ringPoint(b,R,Z),ringPoint(b,r,z),shade)
+ function run(a,b,draw){
+  const n=Math.ceil((b-a)*160)
+  for(let j=0;j<n;j++)draw(a+(b-a)*j/n,a+(b-a)*(j+1)/n,j)
+ }
+ g.use('black',75,'#68463b')
+ run(-roadEnd,roadEnd,(a,b)=>strip(a,b,innerLine-.16,outerLine+.16,.068))
+ for(const k of [-1,1]){
+  const r=k<0?innerLine:outerLine
+  const opening=k<0?0:Math.asin(6.94/r)
+  g.use('limestone',0,'#cfc6b2')
+  const paint=(t,R)=>{
+   const [x,y]=ringPoint(t,R,0)
+   const cross=atCrossing(x,y)||Math.abs(c*x+s*y)<2.82&&c*y-s*x>34
+   return [x,y,cross?.099:.074]
+  }
+  for(const sign of [-1,1])run(opening,roadEnd,(a,b)=>{
+   const l=r-.037,h=r+.037
+   g.quad(paint(sign*a,l),paint(sign*a,h),paint(sign*b,h),paint(sign*b,l))
+  })
+  // Terminate the kerbs on the same straight sides as the paving.
+  const R=r+k*.136,S=r+k*.303
+  g.use('granite',0,'#827c70')
+  for(let i=0;i<5;i++){
+   const lo=i===0?-roadEnd:bedAngle(i,R,0),hi=i===4?roadEnd:bedAngle(i,R,1)
+   const curb=(a,b)=>run(a,b,(t,T,j)=>{
+    strip(t,T,R,S,.131,.131,j%4?.92:1)
+    strip(t,T,R,R,.054,.131)
+    strip(t,T,S,S,.131,.008)
+   })
+   if(k>0&&i===2){curb(lo,-opening);curb(opening,hi)}
+   else curb(lo,hi)
+  }
+ }
+}
+// Move existing crowns, trunks and their walking bounds together. The side
+// beds widen towards the original street junctions.
+function fitIsland(x,y){
+ const r=Math.hypot(x,y-7),limit=28.7+.27*Math.max(0,14-y)
+ if(y<4.2||r<=limit||r>33.9)return
+ const scale=(limit+.26*(r-limit))/r
+ return [x*scale,7+(y-7)*scale]
+}
+function ringWalk(w){
+ for(const [name,,,,instances] of w.meshes){
+  if(!/^(实景PL(16|31|23) |QY_DETAIL\|树冠$)/.test(name))continue
+  for(const m of instances){
+   const dest=fitIsland(m[12],m[13])
+   if(dest){m[12]=dest[0];m[13]=dest[1]}
+  }
+ }
+ for(const b of w.solid){
+  if(b[2]!==.2||![.16,.215].includes(b[3])||b[3]!==b[4])continue
+  const dest=fitIsland(b[0],b[1])
+  if(dest){b[0]=dest[0];b[1]=dest[1]}
+ }
+ w.floor=w.floor.filter(([x,y,z,b,d])=>!(y>0&&y<41&&Math.abs(x)<38&&d===6.1&&z>=.0345&&z<=.036))
+ for(let i=-72;i<72;i++){
+  const [x,y]=ringPoint(roadEnd*i/72,midLine,0)
+  const [X,Y]=ringPoint(roadEnd*(i+1)/72,midLine,0)
+  w.floor.push([(x+X)/2,(y+Y)/2,.068,Math.hypot(X-x,Y-y)+.12,6.1,0,Math.atan2(Y-y,X-x)])
+ }
 }
 export function crossing(k,u,v,z){
  if(!k){const [x,y]=point(u,v,z);return [-x,y,z]}
  const {sn,cs,offset}=side(k),d=offset+u
  return [k*(v*sn+d*cs),7+v*cs-d*sn,z]
 }
-export function atCrossing(x,y){
+function atCrossing(x,y){
  if(y<12||y>40)return false
- if(x>0&&Math.abs(c*x-s*y)<2.6&&s*x+c*y>30)return true
+ if(x>0&&Math.abs(c*x-s*y)<2.82&&s*x+c*y>30)return true
  const {sn,cs,offset}=side(x)
  const v=sn*Math.abs(x)+cs*(y-7)
- return v>26&&v<41&&Math.abs(cs*Math.abs(x)-sn*(y-7)-offset)<2.57
+ return v>26&&v<41&&Math.abs(cs*Math.abs(x)-sn*(y-7)-offset)<2.68
 }
 // Each strip shares its four corners with the walking surface.
+const pathEnd=k=>k?(k<0?44.83:44.3):42.51
+const pathHeight=(k,v)=>.088+(k?.061*Math.max(0,(v-38)/(pathEnd(k)-38)):0)
 function links(draw){
  for(const k of [-1,0,1]){
-  const start=k?24.48:30.34,end=k?(k<0?44.83:44.3):42.51
+  const start=k?24.48:30.34,end=pathEnd(k)
   const count=Math.ceil((end-start)/.46)
   const v=i=>start+i*(end-start)/count
-  const z=y=>.088+(k?.061*Math.max(0,(y-38)/(end-38)):0)
-  for(let i=0;i<count;i++)draw(k,v(i),v(i+1),z(v(i)),z(v(i+1)),i)
+  for(let i=0;i<count;i++)draw(k,v(i),v(i+1),pathHeight(k,v(i)),pathHeight(k,v(i+1)))
  }
 }
 function crossingPaving(g){
- links((k,v,w,z,h,i)=>{
+ links((k,v,w,z,h)=>{
   const strip=(l,r,lift=0)=>g.quad(crossing(k,l,v,z+lift),crossing(k,r,v,z+lift),
     crossing(k,r,w,h+lift),crossing(k,l,w,h+lift))
   const width=k?2.35:2.49
-  g.use('courtpave',k<0?77:k>0?78:79,'#755441')
+  g.use('black',k<0?77:k>0?78:79,'#704b3d')
   strip(-width,width)
   g.use('granite',0,'#978977')
   for(const j of [-1,1])strip(j*(width-.109),j*width,.004)
-  if(i%4===2){
-   const edge=width-.109,top=z+.003+.05*(h-z)/(w-v)
-   g.quad(crossing(k,-edge,v,z+.003),crossing(k,edge,v,z+.003),
-    crossing(k,edge,v+.05,top),crossing(k,-edge,v+.05,top),.75)
-  }
  })
+ // Omit a band at each painted line. The last course runs into the
+ // gallery apron. It must never cross the existing step or the posts.
+ for(const k of [-1,0,1]){
+  const edge=(k?2.35:2.49)-.109
+  const radii=[lip+course,lip+2*course,innerLine+roadCourse,innerLine+2*roadCourse]
+  if(k)radii.push(outerLine+roadCourse,outerLine+2*roadCourse,outerLine+3*roadCourse)
+  g.use('granite',0,'#827467')
+  const p=(i,r)=>{
+   const u=edge*(i/12-1),v=pavingV(k,u,r)
+   return crossing(k,u,v,pathHeight(k,v)+.003)
+  }
+  for(const r of radii)for(let i=0;i<24;i++){
+   const a=r-.049,b=r+.049
+   g.quad(p(i,a),p(i+1,a),p(i+1,b),p(i,b),i%3?.9:1)
+  }
+ }
  // One curved threshold at each walkway. The stone edges terminate on
  // the same circle as the plaza instead of overlapping an old chord.
  for(const [lane,sign,width] of [[left,-1,2.35],[inner,-1,2.5],[inner,1,2.5],[right,1,2.35]]){
@@ -141,12 +235,13 @@ function crossingPaving(g){
   }
   g.use('granite',0,'#b9b19e')
   for(let i=0;i<32;i++){
-   g.quad(p(i,24.57,.15),p(i,25.05,.15),p(i+1,25.05,.15),p(i+1,24.57,.15),i%2?.95:1)
-   g.quad(p(i,25.05,.15),p(i,25.05,.075),p(i+1,25.05,.075),p(i+1,25.05,.15))
+   g.quad(p(i,24.57,.15),p(i,lip,.15),p(i+1,lip,.15),p(i+1,24.57,.15),i%2?.95:1)
+   g.quad(p(i,lip,.15),p(i,lip,.075),p(i+1,lip,.075),p(i+1,lip,.15))
   }
  }
 }
 export function squareWalk(w){
+ ringWalk(w)
  links((k,v,q,z,h)=>{
   const [x,y]=crossing(k,0,(v+q)/2,z)
   w.floor.push([x,y,z,k?4.7:4.98,q-v+.006,h-z,k?-k*side(k).angle:-a])
@@ -281,7 +376,7 @@ export function shrubRibbon(green){
 }
 function groundBeds(g){
  const rnd=seed8(19137)
- const prev=k=>u=>(k<0?42.2:42.51)-.01545*u*u
+ const prev=k=>u=>doorV(k*u,outerLine+.105)
  for(const [[k,x0,x1],end]of gardenBeds){
   const at=(i,t,z)=>{
    const u=x0+((1-t)*x1+t*end[2]-x0)*i/42
@@ -325,6 +420,8 @@ export function square(scene,mat,pal){
  wingRoof(scene,mat,pal)
  const path=batch(scene,mat,pal,'KJ15 | 广场半圆及过街路面')
  approach(path);circles(path);crossingPaving(path);path.add(false)
+ const band=batch(scene,mat,pal,'KJ14 | 广场弧形砖路')
+ ringSurface(band);band.add(false)
  const garden=batch(scene,mat,pal,'KJ15 | 广场树池与方灯')
  groundBeds(garden);lanterns(garden);garden.add(true)
 }

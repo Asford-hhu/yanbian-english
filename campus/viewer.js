@@ -1,6 +1,6 @@
-import {oldWing} from './plaza.js?rev=16b'
-import {formerDoor} from './dining.js?rev=16b'
-import {fitPorch,fitWalk,entrance,doorViews,entryTrees} from './kejian13.js?rev=16b'
+import {oldWing} from './plaza.js?rev=17'
+import {formerDoor} from './dining.js?rev=17'
+import {fitPorch,fitWalk,entrance,doorViews,entryTrees} from './kejian13.js?rev=17'
 import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
@@ -69,7 +69,7 @@ async function start(){
  const physics=world(data)
  const gardenStart=data.spot.length
  for(const [id,label,x,y,z,tx,ty,tz,f] of [...gardenViews,...doorViews]){
-   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail','kway','kair','kramp','kaerial'].includes(id),f,'GARDEN'])
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail','kway','kair','kramp','kaerial','karcs'].includes(id),f,'GARDEN'])
  }
  const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
  const isEntry=i=>isGarden(i)&&i>=gardenStart+gardenViews.length

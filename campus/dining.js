@@ -5,6 +5,9 @@ import {batch} from './gardens.js?rev=bc8c4741f4'
 export const a=.5049003653,c=Math.cos(a),s=Math.sin(a)
 // Shared by the gallery paths and the direction of the brick courses.
 export const leftAngle=1.265159875,rightAngle=1.16166049
+// Common radial spacing for the stone lip, grey courses and brick shader.
+export const lip=25.05,course=1.82,roadCourse=1.92
+export const innerLine=lip+3*course,outerLine=innerLine+3*roadCourse
 export const point=(x,y,z)=>[c*x-s*y,s*x+c*y,z]
 export const entryY=48.365,landing=.416
 const wing=6.269,levelEnd=49.28,gradeEnd=54.46
@@ -462,6 +465,11 @@ function hallLight(mat){
     outgoingLight*=.75+.24*weathering+.13*run;
     if(tex==5.)outgoingLight*=.85+.27*grain;
    }
+   if(style==80.){
+    vec2 p=campusPoint.xy;
+    float wear=patina8(p*.79);
+    outgoingLight*=(.78+.34*wear+.14*patina8(p*9.))*(1.+.35*grit(p,103.)+.25*grit(p,42.));
+   }
    if(style==74.||style==75.||(style>=77.&&style<=79.)){
     vec2 d=campusPoint.xy-vec2(0.,7.);
     float radius=length(d);
@@ -469,16 +477,23 @@ function hallLight(mat){
     if(style==77.)along=vec2(-${Math.sin(leftAngle)},${Math.cos(leftAngle)});
     if(style==78.)along=vec2(${Math.sin(rightAngle)},${Math.cos(rightAngle)});
     if(style==79.)along=vec2(axis.y,axis.x);
-    vec2 field=style==74.?vec2(atan(d.x,d.y)*floor(radius*3.8)*.31831,radius*5.):vec2(dot(vec2(along.y,-along.x),d)*4.6,dot(along,d)*9.3);
-    vec2 fw=fwidth(field);
+    float ring=${innerLine};
+    float row=(min(radius,ring)-${lip})*${17/course}+max(radius-ring,0.)*${18/roadCourse}+.5;
+    vec2 field=vec2(dot(vec2(along.y,-along.x),d)*4.6,row);
+    if(style==74.)field=vec2(atan(d.x,d.y)*floor(radius*3.8)*.31831,radius*5.);
+    if(style==75.)field=vec2(atan(d.x,d.y)*floor(radius*9.34)*.5,radius*9.34);
+    vec2 fw=max(fwidth(field),vec2(.0001));
+    if(style==75.)fw.x=length(fwidth(d))*4.67;
     field.x+=.5*mod(floor(field.y),2.);
-    vec2 seam=abs(fract(field)-.5);
-    float grainMask=1.-smoothstep(.21,1.65,max(fw.x,fw.y));
-    float line=smoothstep(.455,.497,max(seam.x,seam.y));
-    float age=patina8(campusPoint.xy*.553);
+    vec2 edge=.5-abs(fract(field)-.5);
+    vec2 halfGap=vec2(.015,.029);
+    vec2 seam=1.-smoothstep(max(vec2(0.),halfGap-.5*fw),halfGap+.5*fw,edge);
+    seam*=min(vec2(1.),2.*halfGap/fw)*(1.-smoothstep(vec2(.29),vec2(.98),fw));
+    float mask=1.-smoothstep(.21,1.2,max(fw.x,fw.y));
+    float age=patina8(campusPoint.xy*.73);
     float slab=fleck(floor(field));
-    outgoingLight*=.82+.22*age+grainMask*(.24*(slab-.5)-.22*line);
-    outgoingLight=mix(outgoingLight,vec3(.132,.12,.10),.028+.08*age);
+    outgoingLight*=(.79+.31*age+.08*patina8(campusPoint.xy*7.)+.29*mask*(slab-.5))*(1.-.47*max(seam.x,seam.y));
+    outgoingLight*=1.+.29*grit(campusPoint.xy,103.)+.23*grit(campusPoint.xy,42.);
    }
    #include <opaque_fragment>`)
  }

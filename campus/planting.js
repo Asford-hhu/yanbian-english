@@ -1,4 +1,4 @@
-import {shrubRibbon} from './plaza.js?rev=16b'
+import {shrubRibbon} from './plaza.js?rev=17'
 import {moveLeaves} from './breeze.js?rev=1202cc92bd'
 import * as T from './three.module.js'
 import {matureTree,grassClumps,treeForms,stemDetails} from './growth.js?rev=9ec8b371a4'
