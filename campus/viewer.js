@@ -1,4 +1,6 @@
-import {fitPorch,fitWalk,entrance,doorViews,entryTrees} from './kejian13.js?rev=14d'
+import {oldWing} from './plaza.js?rev=15w'
+import {formerDoor} from './dining.js?rev=15w'
+import {fitPorch,fitWalk,entrance,doorViews,entryTrees} from './kejian13.js?rev=15w'
 import {gardenViews} from './garden-views.js'
 import {markSills} from './facade.js?rev=334d54e9c8'
 import {nearbyFoliage} from './breeze.js?rev=1202cc92bd'
@@ -63,11 +65,11 @@ async function start(){
  const extra=new Set(data.extraMeshes)
  const outdoor=new Set(grounds.map(m=>m[0]))
  data.meshes.push(...grounds)
- fitWalk(data,[west,east,upper])
+ fitWalk(data,[west,east,upper,square])
  const physics=world(data)
  const gardenStart=data.spot.length
  for(const [id,label,x,y,z,tx,ty,tz,f] of [...gardenViews,...doorViews]){
-   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail','kway','kair','kramp'].includes(id),f,'GARDEN'])
+   data.spot.push([label,x,y,z,tx,ty,tz,+['gover','gstone','ghead','gnorth','kfront','kplan','kdetail','kway','kair','kramp','kaerial'].includes(id),f,'GARDEN'])
  }
  const isGarden=i=>Number.isInteger(i)&&i>=gardenStart
  const isEntry=i=>isGarden(i)&&i>=gardenStart+gardenViews.length
@@ -174,7 +176,7 @@ async function start(){
  const updateKejianDoor=entrance(scene,material,materials)
  let breezeVisible=false
  for(const [name,off,count,len,instances] of planted.meshes){
-  if(!instances.length)continue
+  if(!instances.length||oldWing(name))continue
   const windowTrim=name.startsWith('班窗')||name.includes('窗台')
   const isTowerGlass=name.includes('透明梯塔玻璃')
   const geo=new T.BufferGeometry()
@@ -203,6 +205,7 @@ async function start(){
   const curb=name==='V05|校道·标线与侧石'
   const xyz=geo.attributes.position.array
   fitPorch(name,xyz,instances[0],ids,materialKeys)
+  const retired=formerDoor(name,xyz,instances[0],ids,materialKeys)
   // 远景叶片是五顶点叶组，保持叶柄、枝条和簇的包围范围，收窄过大的硬边叶尖。
   if(name.startsWith('VEG|tree|')&&name.endsWith('|far')){
     for(let i=0;i+4<count;){
@@ -257,6 +260,7 @@ async function start(){
   const flowIndices=[],panes=[]
   let end=0,hasWater=false,onlyPlants=true,hasLeaves=false
   for(let i=0;i<len;i+=3){
+    if(retired&&retired[index[i]])continue
     const id=ids[index[i]],style=palette[id][6]
     if(style===35||style===9)hasWater=true
     if(style>=38&&style<=41){flowIndices.push(index[i],index[i+1],index[i+2]);continue}
@@ -514,7 +518,7 @@ async function start(){
      $('sky').selectedIndex=photo===5?1:photo===6?2:0
      $('trail').value=['garden','square','arch','garden','gallery','square','garden','hall','fromGate','gym','fromGate','fromGate','gym'][photo]??'gym'
    }
-   else if(isEntry(i))$('trail').value='gallery'
+   else if(isEntry(i))$('trail').value='square'
    else if(isGarden(i))$('trail').value='garden'
    else if(i>=data.photoEnd)$('trail').value='gym'
    else if(name.includes('左梯后台'))$('trail').value='backstage'
@@ -848,7 +852,7 @@ async function start(){
   }
   if(active!==travelling){
     motionTime=0;motionSamples=0
-    if(active)motionLevel=0
+    if(active&&elapsed>.25)motionLevel=0
     travelling=active
     if(!active)resetMirror=true
     pixelBudget();dirty=true
@@ -898,7 +902,7 @@ async function start(){
   const inPlan=plan()
    const start=data.spot[+$('spots').value]||data.spot[0]
   const nearSpot=(place.startsWith('南区 · ')||place.startsWith('北区 · ')) && Math.hypot(pos.x-start[1],pos.y-start[2])<7
-  const label=photoSpot(preset)&&!inPlan?place.slice(5):preset>=data.photoEnd?place:(inPlan?((preset===158?'北区二层　':'南区一层　')+$('plan').getAttribute('aria-label')):arrived?finish+' · 已到达':tour&&route===square?(pos.x<-41?'钟楼弧廊':pos.x<-9?'克俭楼一层弧廊':pos.x<15?'跨路长廊':pos.y>34?'谦益楼架空段':'十字廊北段'):fly?place:physics.room(pos.x,pos.y,foot)||(tour&&route===north?'北区外廊':nearSpot?place:'校园步道'))
+  const label=photoSpot(preset)&&!inPlan?place.slice(5):preset>=data.photoEnd?place:(inPlan?((preset===158?'北区二层　':'南区一层　')+$('plan').getAttribute('aria-label')):arrived?finish+' · 已到达':tour&&route===square?(pos.x<-41?'钟楼弧廊':pos.x<-9?'克俭楼门前平台':pos.x<15?'跨路长廊':pos.y>34?'谦益楼架空段':'十字廊北段'):fly?place:physics.room(pos.x,pos.y,foot)||(tour&&route===north?'北区外廊':nearSpot?place:'校园步道'))
   const status=label+'　·　'+(fly?'飞行':chest&&pose.mounted?'胸挂':'步行')+' '+(pos.z+(chest&&pose.mounted?1.39-eye:0)).toFixed(1)+' m'
   if($('place').textContent!==status)$('place').textContent=status
   springFlowDraw(t);dirty=false

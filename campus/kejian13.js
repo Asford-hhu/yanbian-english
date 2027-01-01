@@ -1,17 +1,32 @@
 import * as T from './three.module.js'
+import {fitUpper,square,squareWalk,atCrossing} from './plaza.js?rev=15w'
 import {batch} from './gardens.js?rev=bc8c4741f4'
-const a=.5049003653,c=Math.cos(a),s=Math.sin(a)
-export const point=(x,y,z)=>[c*x-s*y,s*x+c*y,z]
-// Transfer the porch to the plan line. Leave the dining hall, south door and approach fixed.
+import {a,c,s,point,entryY,hallWalk,clearGlass,dining,landing} from './dining.js?rev=15w'
+export {point}
+// Fit the upper porch to the plan line without relocating the south door or the approach.
 function adjust(x,y,z){
  const r=Math.hypot(x,y),f=Math.min(1,Math.max(0,(52.08-r)/8.76))
  const delta=4.35*f
  return [x+x*delta/r,y+y*delta/r,z]
 }
 export function fitPorch(name,xyz,m,ids,keys){
+ if(name==='LAND|草坪与道路'&&ids){
+  for(let i=0;i<ids.length;i++){
+   const x=Math.abs(xyz[3*i]),y=xyz[3*i+1]
+   if(keys[ids[i]]==='limestone'&&x<6.89&&y>42.49&&y<46.78)xyz[3*i+2]-=.17
+   if(keys[ids[i]]==='limestone'&&atCrossing(xyz[3*i],y))xyz[3*i+2]-=.145
+  }
+  return
+ }
  if(name==='GREEN|庭园'&&ids){
   // Remove the older flared paving under the straight-sided walk seen from above.
   for(let i=0;i<ids.length;i++){
+   if(keys[ids[i]]==='warm'&&xyz[3*i+2]>3.2){
+    const x=xyz[3*i],y=xyz[3*i+1]
+    if(y>17.9&&y<34.4&&x>-26.6&&x<23.2){
+     xyz[3*i+2]-=4.3
+    }
+   }
    if(keys[ids[i]]!=='courtpave')continue
    const x=xyz[3*i],y=xyz[3*i+1],u=x*c+y*s,v=y*c-x*s
    if(u>-4.2&&u<3.1&&v>31.39&&v<36.36)xyz[3*i+2]-=.12
@@ -21,6 +36,8 @@ export function fitPorch(name,xyz,m,ids,keys){
  if(name==='V05|校道·标线与侧石'){
   for(let i=0;i<xyz.length;i+=3){
    const u=c*xyz[i]+s*xyz[i+1],v=c*xyz[i+1]-s*xyz[i]
+   if(Math.abs(xyz[i])<6.86&&xyz[i+1]>42.47&&xyz[i+1]<46.76)xyz[i+2]-=.19
+   if(keys?.[ids[i/3]]==='路沿石'&&atCrossing(xyz[i],xyz[i+1]))xyz[i+2]-=.165
    if(Math.abs(u)>1.85&&Math.abs(u)<2.38&&v>35&&v<43){
     const t=Math.sign(u)*(2.55-Math.abs(u))
     xyz[i]+=t*c;xyz[i+1]+=t*s
@@ -39,24 +56,25 @@ export function fitPorch(name,xyz,m,ids,keys){
   const r=Math.hypot(x,y)
   if(name.endsWith('弧形门廊')&&Math.abs(c*x+s*y)<2.24&&r<46.05&&[-.13,-.035,-.1,-.019].some(z=>Math.abs(z-xyz[i+2])<.0001)){xyz[i+2]-=.25;continue}
   let [u,v]=adjust(x,y,xyz[i+2])
-  // Inner faces of the two masonry piers. Leave their exterior edges in place.
-  const across=u*c+v*s,depth=v*c-u*s
-  if(name.endsWith('弧形门廊')&&Math.abs(Math.abs(across)-2.35)<.025&&
-    depth>47.46&&depth<47.91&&(Math.abs(xyz[i+2])<.001||Math.abs(xyz[i+2]-4.52)<.001)){
-   const shift=.38*Math.sign(across)
-   u+=c*shift;v+=s*shift
-  }
+  // Keep the bases of the upper gallery columns above its slab. The ground
+  // floor is now a continuous wall with returns, without a row of porch posts.
+  const across=Math.abs(u*c+v*s),depth=v*c-u*s
+  if(name.endsWith('弧形门廊')&&keys?.[ids[i/3]]==='brick'&&across<7.02&&
+     depth>47&&depth<47.95&&Math.abs(xyz[i+2]+m[14]-.18)<.001)xyz[i+2]=4.137-m[14]
+  const Z=xyz[i+2]+m[14]
+  const [X1,Y1,Z1]=fitUpper(name,u,v,Z,ids&&keys[ids[i/3]])
+  u=X1;v=Y1;xyz[i+2]+=Z1-Z
   xyz[i]+=m[0]*(u-x)+m[1]*(v-y)
   xyz[i+1]+=m[4]*(u-x)+m[5]*(v-y)
  }
 }
 // QY-028 and the aerial: the central band crosses the red ring before the landing.
-const paving=.089, riser=.109, landing=paving+3*riser, front=45.02, tread=.34, half=5.32
+const paving=.089, riser=.109, front=45.02, tread=.34, half=5.32
 const routeWidth=4.86, edge=routeWidth/2
 const portalLift=landing-.185
 const endY=front+2*tread
-const beds=[[-3.64,43.81,7.45,1.9],[3.54,43.8,7.32,2.02],
- [-7.29,42.98,6.33,2.05],[7.68,43.34,5.44,1.98],[-4.4,34.42,5.05,1.58],[4.49,34.7,5.14,1.66]]
+const beds=[[-3.64,43.81,7.58,2.22],[3.54,43.8,7.55,2.24],
+ [-7.29,42.98,7.12,2.64],[7.68,43.34,5.67,1.73],[-10.08,41.98,6.75,2.39],[-12.04,40.76,5.4,1.65],[10.64,42.31,6.14,1.69],[13.91,41.12,5.24,1.63],[-4.4,34.42,5.05,1.58],[4.49,34.7,5.14,1.66],[-6.92,33.35,5.12,1.77],[7.32,33.69,5.43,1.82],[-17.91,38.00,6.31,1.83]]
 export const entryTrees=beds.map(([x,y,h,w])=>[...point(x,y,.035),h,w])
 const sections=18,sideRadius=46.28,sideWidth=1.66
 const rails=k=>k===1?[-.76,.76]:[-.76]
@@ -72,14 +90,16 @@ function entryFloors(w){
   .sort((a,b)=>a[0]-b[0])
  for(const b of road)b[2]=.068
  const floor=(x,y,z,wid,depth,rise=0,t=a)=>w.floor.push([...point(x,y,z),wid,depth,rise,t])
- floor(0,(31.56+front)/2,paving,routeWidth,front-31.56)
+ floor(0,(30.34+front)/2,paving,routeWidth,front-30.34)
  for(let i=0;i<2;i++)floor(0,front+(i+.5)*tread,paving+(i+1)*riser,half*2,tread)
- floor(0,(endY+48.58)/2,landing,half*2,48.58-endY)
- floor(0,49.84,landing,5.47,2.52,.18-landing)
+ floor(0,(endY+entryY)/2,landing,half*2,entryY-endY)
  for(const k of [-1,1])for(let i=0;i<sections;i++){
   const p=ramp(k,i/sections),q=ramp(k,(i+1)/sections)
   const dx=q[0]-p[0],dy=q[1]-p[1],angle=Math.atan2(dy,dx),d=Math.hypot(dx,dy)
   w.floor.push([(p[0]+q[0])/2,(p[1]+q[1])/2,p[2],sideWidth+.09,6.4/sections,q[2]-p[2],a-k*Math.PI/2])
+  const stone=ramp(k,(i+.5)/sections,1.57)
+  w.floor.push([stone[0],stone[1],i<5?p[2]:.184,1.48,6.4/sections,i<5?q[2]-p[2]:0,a-k*Math.PI/2])
+  if(i===sections-1)floor(k*12.305,45.54,.068,2.6,1.17,.098,a-k*Math.PI/2)
   for(const offset of rails(k)){
    const center=ramp(k,(i+.5)/sections,offset)
    w.solid.push([...center,d+.013,.056,.91,angle])
@@ -112,7 +132,7 @@ function forecourt(scene,mat,pal){
  }
  for(let i=1;i<ends.length;i++){
   const p=ends[i-1],q=ends[i]
-  band.use('courtpave',0,'#744e40')
+  band.use('courtpave',75,'#62463c')
   band.quad(p(-3.042,.068),q(-3.042,.068),q(3.042,.068),p(3.042,.068))
  }
  // Round the painted lines through the chain of bends. Keep the northern vehicle opening clear.
@@ -130,7 +150,7 @@ function forecourt(scene,mat,pal){
    for(let n=0;n<18;n++){
     const t=n/18,b=(n+1)/18
     const L=linePoint(i,k,t,-.037),R=linePoint(i,k,t,.037)
-    if(k>0&&Math.abs(L[0])<4.6&&L[1]>39)continue
+    if(k>0&&Math.abs(L[0])<7.09&&L[1]>39)continue
     band.quad(L,linePoint(i,k,b,-.037),linePoint(i,k,b,.037),R)
    }
   }
@@ -160,14 +180,13 @@ function forecourt(scene,mat,pal){
  }
  // Set out the dark landing independently of the red bricks. Recessed joints are visible at close range.
  g.use('black',0,'#383735')
- rect(g,-half,half,endY+.043,48.58,landing-.005)
+ rect(g,-half,half,endY+.043,48.42,landing-.005)
  for(let i=0;i<14;i++)for(let j=0;j<5;j++){
-  const x=-half+i*.76,y=endY+.048+j*.57
+  const x=-half+i*.76,y=endY+.048+j*.534
   g.use('limestone',0,'#514f4c')
-  rect(g,x+.002,x+.758,y+.002,y+.568,landing,tone(.12))
+  rect(g,x+.002,x+.758,y+.002,y+.532,landing,tone(.12))
  }
- g.use('granite',51,'#706d65')
- g.quad(point(-2.74,48.57,landing),point(2.74,48.57,landing),point(2.74,51.1,.181),point(-2.74,51.1,.181))
+
  for(const k of [-1,1]){
   const w=sideWidth/2
   for(let j=0;j<sections;j++){
@@ -175,6 +194,18 @@ function forecourt(scene,mat,pal){
    const next=(u,z=0)=>ramp(k,(j+1)/sections,u,z)
    g.use('limestone',0,'#595751')
    g.quad(side(-w),next(-w),next(w),side(w),.97+.045*Math.cos(2.5*j))
+   // Close the narrow joint behind the ramp all the way to the masonry.
+   const fill=(i,u)=>{
+    const [x,y,z]=ramp(k,i/sections,u)
+    return [x,y,j<5?z:.184]
+   }
+   g.use('limestone',0,j<5?'#514f4c':'#a59d8d')
+   g.quad(fill(j,w),fill(j+1,w),fill(j+1,2.31),fill(j,2.31),.95+.035*Math.cos(j*2))
+   if(j===4){
+    const p=fill(j+1,w),q=fill(j+1,2.31)
+    g.quad(p,q,[q[0],q[1],.18],[p[0],p[1],.18])
+   }
+   g.use('limestone',0,'#595751')
    for(const b of [-w,w]){
     g.quad(side(b),next(b),[...next(b).slice(0,2),0],[...side(b).slice(0,2),0])
    }
@@ -197,15 +228,20 @@ function forecourt(scene,mat,pal){
   const A=ramp(k,1,-w),B=ramp(k,1,w)
   g.use('limestone',0,'#58554e')
   g.quad(A,B,[B[0],B[1],0],[A[0],A[1],0])
+  g.use('limestone',0,'#7f7b6e')
+  const apron=(x,y)=>point(k*x,y,.068+(x-11.72)*.098/1.17)
+  g.quad(apron(11.72,44.24),apron(12.89,44.24),apron(12.89,46.84),apron(11.72,46.84))
+  for(const x of [11.72,12.89])g.quad(point(k*x,44.24,0),point(k*x,46.84,0),apron(x,46.84),apron(x,44.24))
+  g.quad(point(k*11.72,44.24,0),point(k*12.89,44.24,0),apron(12.89,44.24),apron(11.72,44.24))
  }
  g.add(true)
  // A single mesh carries the individual paver faces so the draw count stays constant.
- const start=31.56,rows=126,dy=(front-start)/rows,dx=.213
+ const start=30.34,rows=138,dy=(front-start)/rows,dx=.213
  path.use('black',0,'#59453a')
  rect(path,-edge,edge,start,front,paving-.005)
  for(let row=0;row<rows;row++){
   const y=start+row*dy,offset=row%2*.5
-  const stripe=[12,30,62,81].includes(row)
+  const stripe=[24,42,74,93].includes(row)
   const faded=y>36.48&&y<42.37
   for(let i=-12;i<12;i++){
    const x=(i+offset)*dx,l=Math.max(-edge,x),r=Math.min(edge,x+dx)
@@ -278,21 +314,54 @@ export function fitWalk(w,routes=[]){
    b[0]=X;b[1]=Y;b[4]=d*.504
   }else if(list===w.solid&&r<51.53&&Math.abs(z-.15)>.001||list===w.floor&&width>3.3&&width<3.5||list===w.inside&&String(b[7]).includes('克俭')){
    const [X,Y]=adjust(x,y,z);b[0]=X;b[1]=Y
+   // Overlap the upper landing with the last tread after the radial fit.
+   if(list===w.floor&&Math.abs(z-4.439)<.002&&Math.abs(d-1.55)<.001)b[4]+=.18
   }
  }
  for(let i=0;i<w.spot.length;i++){
   if(![126,127,128].includes(i))continue
   const p=w.spot[i];p.splice(1,3,...adjust(...p.slice(1,4)))
  }
+ // The original upper tour ran behind the second set of doors. Use the open aisle,
+ // the one operable entrance and the west ramp before rejoining the west staircase.
+ const upper=routes[2],squareTour=routes[3]
+ // The former indoor cross-passage is now part of the hall. Follow the
+ // exterior walking surface between the two existing gallery approaches.
+ if(squareTour){
+  const approach=k=>{
+   const turns=k<0?[[18.06,44.95],[17.24,44.57],[16.57,44.96]]:[[18.06,46.03],[17.24,46.05]]
+   const path=[[19.44,46.02],...turns,[16.56,46.06],[15.47,46.52],[13.69,46.66],[12.67,46.31],[12.47,44.94]]
+    .map(([x,y])=>point(k*x,y,0).slice(0,2))
+   for(let i=10;i>=0;i--)path.push(ramp(k,i/10).slice(0,2))
+   path.push(point(k*4.61,46.21,0).slice(0,2))
+   return path
+  }
+  squareTour.splice(5,7,...approach(-1),point(0,46.46,0).slice(0,2),...approach(1).reverse())
+ }
+ if(upper){
+  const start=upper.findIndex(p=>Math.abs(p[0]+30.6)<.001&&Math.abs(p[1]-48.42)<.001)
+  const join=upper.findIndex(([x,y])=>c*x+s*y< -12.4&&c*x+s*y> -13&&Math.hypot(x,y)>49.1&&Math.hypot(x,y)<49.3)
+  if(start>=0&&join>start){
+   const via=[[-10,60.85],[-7.45,61.65],[-4.05,62.05],[1.13,62.05],[1.06,60.68],[.71,59.11],[0,56.08],[0,46.63],[-4.86,46.43]]
+   const pts=via.map(([x,y])=>point(x,y,0).slice(0,2))
+   for(let i=0;i<=8;i++)pts.push(ramp(-1,i/8).slice(0,2))
+   pts.push(point(-12.65,45.25,0).slice(0,2))
+   upper.splice(start,join-start,...pts)
+  }
+ }
  entryFloors(w)
- for(const sign of [-1,1])w.solid.push([...point(2.01*sign,48.365,landing),1.51,.115,2.65,a])
+ hallWalk(w)
+ squareWalk(w)
 }
 export function entrance(parent,mat,pal){
  forecourt(parent,mat,pal)
+ square(parent,mat,pal)
+ const tint=clearGlass()
+ const details=dining(parent,mat,pal,tint)
  const scene=new T.Group()
  scene.position.z=portalLift
  parent.add(scene)
- let g=batch(scene,mat,pal,'KJ13 | 克俭楼正门')
+ let g=batch(scene,mat,pal,'KJ15 | 克俭楼单层正门')
  function box(x,y,z,w,d,h,key,color){
   g.use(key,0,color)
   const pts=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>point(x+i*w/2,y+j*d/2,z))
@@ -302,19 +371,15 @@ export function entrance(parent,mat,pal){
   for(let i=0;i<4;i++){let j=(i+1)%4;g.quad(pts[i],pts[j],high[j],high[i])}
  }
  const stone=(x,y,z,w,d,h,color)=>box(x,y,z,w,d,h,'granite',color)
- const metal=(x,y,z,w,d,h)=>box(x,y,z,w,d,h,'limestone','#515962')
+ const metal=(x,y,z,w,d,h)=>box(x,y,z,w,d,h,'frame','#29323a')
  const brick=(x,y,z,w,d,h)=>box(x,y,z,w,d,h,'brick','#934935')
  // QY-050: three broad glass bays, narrow sidelights and continuous transom.
- for(const k of [-1,1]){
-  brick(k*4.44,48.54,.18,2.81,.36,3.33)
-  brick(k*2.91,48.21,.18,.39,.77,3.25)
- }
- brick(0,47.82,3.35-portalLift,5.49,.32,.91)
+ brick(0,47.96,3.35-portalLift,5.49,.6,.91)
  stone(0,47.638,4.205-portalLift,5.49,.073,.058,'#dad2bf')
- brick(0,48.21,2.86,5.82,.71,.6)
- stone(0,48.19,2.765,5.53,.43,.127,'#e4e3db')
+ brick(0,48.315,2.86,5.42,.52,.6)
+ stone(0,48.288,2.765,5.43,.49,.127,'#e4e3db')
  // A complete metal surround, with the bottom rail resting on the landing.
- metal(0,48.36,.184,6.12,.175,.016)
+ metal(0,48.36,.184,5.42,.175,.016)
  metal(0,48.36,2.273,5.49,.115,.046)
  metal(0,48.36,2.74,5.49,.11,.042)
  for(const k of [-1,1]){
@@ -326,8 +391,6 @@ export function entrance(parent,mat,pal){
  }
  g.add(true)
  // Glass and metal share each hinge. The two central leaves open for walking.
- const tint=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,
-  transparent:true,opacity:.939,depthWrite:true,roughness:.21,metalness:.12,forceSinglePass:true})
  function pane(parent,x0,x1,z0,z1,name){
   const glass=batch(parent,tint,pal,name)
   glass.use('window',0,'#191e20')
@@ -368,6 +431,8 @@ export function entrance(parent,mat,pal){
    }
   }
   pull(k*.518);pull(k*.742)
+  box(k*.632,48.373,1.016,1.214,.012,.055,'paint','#638986')
+  box(k*.632,48.375,1.069,1.214,.013,.012,'paint','#c0d4d4')
   g.add(false)
   for(const m of leaf.children)m.matrix.makeTranslation(-leaf.position.x,-leaf.position.y,0)
   g=batch(fixed,mat,pal,'KJ | 侧边拉手')
@@ -376,7 +441,10 @@ export function entrance(parent,mat,pal){
  // This is a walkthrough interaction, not evidence of an automatic operator.
  let angle=0
  return function updateDoor(pos,dt){
-  const x=c*pos.x+s*pos.y,y=c*pos.y-s*pos.x-48.365
+  const x=c*pos.x+s*pos.y,y=c*pos.y-s*pos.x-entryY
+  // Keep fine interior geometry out of distant courtyard and garden views.
+  const limit=details.visible?68:62
+  details.visible=x*x+(y-5)*(y-5)+pos.z*pos.z<limit*limit
   const distance=pos.z<3&&Math.abs(x)<1.9?Math.abs(y):4
   const target=(1-T.MathUtils.smoothstep(distance,1.56,3.15))*Math.PI*.49
   if(target===angle)return false
@@ -397,4 +465,11 @@ export const doorViews=[
  ['kair','展演广场 · 俯瞰环路',-1,-18.8,62,0,24.2,0,56],
  ['kramp','克俭楼 · 侧廊坡道',...point(6.01,41.07,1.91),...point(6.61,45.68,.93),56],
  ['kgrate','克俭楼 · 路面嵌条与排水箅',...point(.44,33.61,1.71),...point(-.28,37.35,.065),49],
- ['kreturn','克俭楼 · 坡道回望正门',...point(11.3,44.87,1.75),...point(4.88,46.07,1.19),61]]
+ ['kreturn','克俭楼 · 坡道回望正门',...point(11.3,44.87,1.75),...point(4.88,46.07,1.19),61],
+ ['kout','克俭楼 · 从餐桌望向广场',...point(-6.6965,60.213,1.8598),...point(-2.9561,48.8109,0.957),39.1256],
+ ['khall','克俭楼 · 从饭堂走向正门',...point(-.22,55.4,1.806),...point(-.1,47.35,1.61),55],
+ ['kcross','克俭楼 · 侧窗与洗手槽',...point(-5.26,49.536,2.011),...point(.4,48.87,1.62),66],
+ ['kaerial','克俭楼 · 广场斜俯',...point(2.7208,14.2377,42.2236),...point(7.7655,25.1259,22.8626),55.6967],
+ ['kleft','克俭楼 · 左侧墙角',...point(-8.44,45.81,1.89),...point(-3.42,48.46,1.92),63],
+ ['kright','克俭楼 · 右侧墙角',...point(8.42,45.78,1.89),...point(3.42,48.46,1.92),63],
+ ['kinside','克俭楼 · 门内沿墙回看',...point(5.52,49.71,1.93),...point(-2.24,49.41,1.61),66]]

@@ -1,3 +1,4 @@
+import {shrubRibbon} from './plaza.js?rev=15w'
 import {moveLeaves} from './breeze.js?rev=1202cc92bd'
 import * as T from './three.module.js'
 import {matureTree,grassClumps,treeForms,stemDetails} from './growth.js?rev=9ec8b371a4'
@@ -469,6 +470,7 @@ export function planting(scene,material,pal,u,{meshes,roots,forecourt},space){
   finish()
   if(forecourt){
     region('克俭楼 · 入口树池')
+    shrubRibbon(green)
     for(const [x,y,z,h,w] of forecourt){
       // Use the actual leaning trunk as the upper attachment for the three braces.
       let anchor
